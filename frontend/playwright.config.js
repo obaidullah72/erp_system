@@ -9,7 +9,7 @@ export default defineConfig({
     { command: '../backend/venv/bin/python ../backend/scripts/e2e_server.py',
       url: 'http://127.0.0.1:8001/api/v1/health/ready', reuseExistingServer: false, timeout: 30000 },
     { command: 'npm run dev -- --host 127.0.0.1 --port 5174',
-      env: { ERP_API_PROXY_TARGET: 'http://127.0.0.1:8001' },
+      env: { ERP_API_PROXY_TARGET: 'http://127.0.0.1:8001', VITE_API_URL: '/api/v1' },
       url: 'http://127.0.0.1:5174', reuseExistingServer: false, timeout: 30000 },
   ],
 })

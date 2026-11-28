@@ -1,6 +1,22 @@
 import { Outlet } from 'react-router-dom'
+import { Layers3, LockKeyhole, Moon, Sun } from 'lucide-react'
 import { useTheme } from '../hooks/useTheme'
 export default function AuthLayout() {
   const { theme, toggleTheme } = useTheme()
-  return <main className="flex min-h-screen items-center justify-center bg-slate-50 px-5 dark:bg-slate-950"><div className="w-full max-w-md"><div className="mb-8 flex items-center justify-between"><span className="text-xl font-semibold text-teal-700 dark:text-teal-300">TradeCore ERP</span><button className="text-sm" onClick={toggleTheme}>Use {theme === 'dark' ? 'light' : 'dark'} theme</button></div><div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm dark:border-slate-800 dark:bg-slate-900"><Outlet /></div><p className="mt-6 text-center text-xs text-slate-500">Stage 1 · Secure workspace foundation</p></div></main>
+  const themeLabel = `Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`
+  return <main className="auth-page">
+    <div className="auth-shell">
+      <header className="auth-header">
+        <div className="auth-brand">
+          <span className="auth-brand-mark" aria-hidden="true"><Layers3 size={22} strokeWidth={1.8} /></span>
+          <div><p className="auth-brand-name">TradeCore<span> ERP</span></p><p className="auth-brand-caption">Your business workspace</p></div>
+        </div>
+        <button type="button" className="auth-theme-toggle" onClick={toggleTheme} aria-label={themeLabel} title={themeLabel}>
+          {theme === 'dark' ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
+        </button>
+      </header>
+      <section className="auth-card" aria-label="Workspace access"><Outlet /></section>
+      <p className="auth-footer"><LockKeyhole size={13} aria-hidden="true" /> Private workspace. Authorized access only.</p>
+    </div>
+  </main>
 }
