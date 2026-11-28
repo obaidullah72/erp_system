@@ -1,18 +1,17 @@
 """Seed one development administrator: python -m scripts.seed_admin."""
 import argparse
 
+from pydantic import ValidationError
 from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import get_settings
 from app.db.model_registry import Business, Role, User, UserRole
-from app.db.session import SessionLocal
-from scripts.bootstrap_admin import bootstrap
 
 
 DEMO_BUSINESS = "demo"
 DEMO_EMAIL = "admin@example.com"
-DEMO_PASSWORD = "DemoAdmin123!"
+DEMO_PASSWORD = "1234567a-"
 
 
 def seed_admin(db):
@@ -33,6 +32,8 @@ def seed_admin(db):
         return admins[0], False
 
     # Bootstrap also refuses partially initialized installations instead of adding accounts.
+    from scripts.bootstrap_admin import bootstrap
+
     user = bootstrap(db, DEMO_BUSINESS, "Demo Business", DEMO_EMAIL, DEMO_PASSWORD)
     return user, True
 
@@ -40,10 +41,22 @@ def seed_admin(db):
 def main():
     argparse.ArgumentParser(description=__doc__).parse_args()
     try:
+        get_settings()
+        from app.db.session import SessionLocal
+
         with SessionLocal.begin() as db:
             user, created = seed_admin(db)
             business = db.get(Business, user.business_id)
             business_slug, email, active = business.slug, user.email, user.active
+    except ValidationError as exc:
+        fields = sorted({".".join(map(str, error["loc"])) or "settings"
+                         for error in exc.errors(include_input=False)})
+        raise SystemExit(
+            f"Invalid admin seed configuration ({', '.join(fields)}). "
+            "Check backend/.env: DATABASE_URL must contain one postgresql+psycopg:// URL "
+            "without a repeated DATABASE_URL= prefix, and JWT_SECRET_KEY must be valid. "
+            "For a new admin, the seed password must be 12–256 characters."
+        ) from None
     except ValueError as exc:
         raise SystemExit(str(exc)) from None
     except SQLAlchemyError:
