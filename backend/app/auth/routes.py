@@ -14,11 +14,11 @@ COOKIE_PATH = '/api/v1/auth'
 
 
 def check_origin(request):
-    # Cookie-authenticated commands require a custom header and exact allowed Origin.
+    # Cookie-authenticated commands use the same origin policy as CORS.
     if request.headers.get('X-ERP-CSRF') != '1':
         raise HTTPException(403, 'CSRF header required')
     origin = request.headers.get('origin')
-    if origin and origin not in get_settings().cors_origins:
+    if origin and not get_settings().allows_origin(origin):
         raise HTTPException(403, 'Origin not allowed')
 
 

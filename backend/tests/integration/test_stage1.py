@@ -71,6 +71,20 @@ def test_refresh_rotation_reuse_and_logout(logged_in):
     assert client.post('/api/v1/auth/refresh').status_code == 401
 
 
+def test_login_refresh_and_logout_from_another_development_port(client, monkeypatch):
+    from app.core.config import get_settings
+    monkeypatch.setattr(get_settings(), 'environment', 'development')
+    client.headers['Origin'] = 'http://localhost:3001'
+    response = client.post('/api/v1/auth/login', json={
+        'business': 'demo', 'email': 'admin@example.com', 'password': 'test-password-123',
+    })
+    assert response.status_code == 200
+    response = client.post('/api/v1/auth/refresh')
+    assert response.status_code == 200
+    client.headers['Authorization'] = 'Bearer ' + response.json()['access_token']
+    assert client.post('/api/v1/auth/logout').status_code == 204
+
+
 def test_expired_session_and_invalid_password(logged_in, seeded):
     sessions, _, _ = seeded
     with sessions.begin() as db:

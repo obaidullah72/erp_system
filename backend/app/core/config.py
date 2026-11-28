@@ -1,4 +1,5 @@
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -25,6 +26,17 @@ class Settings(BaseSettings):
     access_token_minutes: int = 15
     refresh_token_days: int = Field(default=7, ge=1, le=30)
     redis_url: SecretStr = SecretStr("redis://localhost:6379/0")
+
+    @property
+    def cors_origin_regex(self) -> str | None:
+        if self.environment == "development":
+            return r"https?://(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?"
+        return None
+
+    def allows_origin(self, origin: str) -> bool:
+        return origin in self.cors_origins or bool(
+            self.cors_origin_regex and re.fullmatch(self.cors_origin_regex, origin)
+        )
 
     @field_validator("database_url")
     @classmethod

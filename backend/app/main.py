@@ -29,9 +29,15 @@ def create_app() -> FastAPI:
     return application
 
 
-# Wrap globally so even unhandled error responses receive CORS and request IDs.
-app = RequestLoggingMiddleware(CORSMiddleware(
-    create_app(), allow_origins=settings.cors_origins, allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-ERP-CSRF", "Idempotency-Key"], expose_headers=["X-Request-ID"],
-))
+def create_asgi_app():
+    # Wrap globally so even unhandled error responses receive CORS and request IDs.
+    cors_settings = get_settings()
+    return RequestLoggingMiddleware(CORSMiddleware(
+        create_app(), allow_origins=cors_settings.cors_origins,
+        allow_origin_regex=cors_settings.cors_origin_regex, allow_credentials=True,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-ERP-CSRF", "Idempotency-Key"], expose_headers=["X-Request-ID"],
+    ))
+
+
+app = create_asgi_app()
