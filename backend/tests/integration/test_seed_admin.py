@@ -17,6 +17,9 @@ def test_seed_creates_one_admin_and_preserves_password_on_repeat(database):
         assert created
         user_id, password_hash = user.id, user.password_hash
         assert verify_password(seed.DEMO_PASSWORD, password_hash)
+        assert user.email == "admin@gmail.com"
+        business = db.get(Business, user.business_id)
+        assert business.slug == business.name == "zonex"
     with sessions.begin() as db:
         user, created = seed.seed_admin(db)
         assert not created and user.id == user_id
@@ -86,3 +89,26 @@ def test_seed_disabled_in_production(monkeypatch):
     monkeypatch.setattr(seed, "get_settings", lambda: SimpleNamespace(environment="production"))
     with pytest.raises(ValueError, match="disabled in production"):
         seed.seed_admin(None)
+
+
+def test_zonex_admin_can_log_in(database):
+    from fastapi.testclient import TestClient
+    from app.db.session import get_db
+    from app.main import create_app
+
+    sessions = sessionmaker(database, expire_on_commit=False)
+    with sessions.begin() as db:
+        seed.seed_admin(db)
+
+    def override_db():
+        with sessions.begin() as db:
+            yield db
+
+    app = create_app()
+    app.dependency_overrides[get_db] = override_db
+    with TestClient(app) as client:
+        response = client.post('/api/v1/auth/login', headers={'X-ERP-CSRF': '1'}, json={
+            'business': 'zonex', 'email': 'admin@gmail.com', 'password': '1234567a-',
+        })
+        assert response.status_code == 200, response.text
+        assert response.json()['user']['roles'] == ['Super Admin']

@@ -6,11 +6,14 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import get_settings
-from app.db.model_registry import Business, Role, User, UserRole
+from app.core.security import hash_password
+from app.db.model_registry import Business, BusinessSettings, Role, User, UserRole
+from app.db.seed import seed_roles
+from app.modules.audit_logs.service import audit
 
 
-DEMO_BUSINESS = "demo"
-DEMO_EMAIL = "admin@example.com"
+DEMO_BUSINESS = "zonex"
+DEMO_EMAIL = "admin@gmail.com"
 DEMO_PASSWORD = "1234567a-"
 
 
@@ -31,10 +34,22 @@ def seed_admin(db):
     if admins:
         return admins[0], False
 
-    # Bootstrap also refuses partially initialized installations instead of adding accounts.
-    from scripts.bootstrap_admin import bootstrap
+    if db.scalar(select(User.id).limit(1)) or db.scalar(select(Business.id).limit(1)):
+        raise ValueError("Seed refused: installation already initialized")
 
-    user = bootstrap(db, DEMO_BUSINESS, "Demo Business", DEMO_EMAIL, DEMO_PASSWORD)
+    # Explicit development fixture; normal bootstrap/API password rules remain separate.
+    company = Business(slug=DEMO_BUSINESS, name=DEMO_BUSINESS)
+    db.add(company)
+    db.flush()
+    db.add(BusinessSettings(business_id=company.id))
+    roles = seed_roles(db, company.id)
+    user = User(business_id=company.id, email=DEMO_EMAIL, name="Zonex Admin",
+                password_hash=hash_password(DEMO_PASSWORD))
+    db.add(user)
+    db.flush()
+    db.add(UserRole(business_id=company.id, user_id=user.id, role_id=roles["Super Admin"].id))
+    audit(db, company.id, user.id, "installation.bootstrap", company.id)
+    db.flush()
     return user, True
 
 
@@ -54,8 +69,7 @@ def main():
         raise SystemExit(
             f"Invalid admin seed configuration ({', '.join(fields)}). "
             "Check backend/.env: DATABASE_URL must contain one postgresql+psycopg:// URL "
-            "without a repeated DATABASE_URL= prefix, and JWT_SECRET_KEY must be valid. "
-            "For a new admin, the seed password must be 12–256 characters."
+            "without a repeated DATABASE_URL= prefix, and JWT_SECRET_KEY must be valid."
         ) from None
     except ValueError as exc:
         raise SystemExit(str(exc)) from None
