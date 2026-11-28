@@ -14,7 +14,7 @@ make up
 docker compose exec api python -m scripts.bootstrap_admin --business demo --name 'My Business' --email admin@example.com
 ```
 
-The bootstrap prompts for a password (12–256 characters) twice. It creates one business and its nine roles, then refuses all further bootstrap attempts. There is no default account or public registration endpoint. Sign in at **http://localhost:8080/login** with business code `demo` and your chosen credentials. API docs: http://localhost:8000/docs. The bootstrap must run after migrations complete.
+The bootstrap prompts for a password (12–256 characters) twice. It creates one business and its nine roles, then refuses all further bootstrap attempts. No account is created automatically, and there is no public registration endpoint. Sign in at **http://localhost:8080/login** with business code `demo` and your chosen credentials. API docs: http://localhost:8000/docs. The bootstrap must run after migrations complete. For an explicit local demo account instead, see the admin-only seed command in [backend setup](backend/README.md).
 
 Compose starts PostgreSQL, applies migrations in a one-shot service, starts the API and frontend, and starts Redis plus a Celery worker. All long-running services have health checks. `docker compose ps` shows status. `make down` preserves volumes. Changing `.env` database passwords does not rotate an existing PostgreSQL role's password.
 

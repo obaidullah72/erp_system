@@ -16,3 +16,12 @@ The default address is `http://127.0.0.1:8000` (API docs at `/docs` in developme
 `app.main:app` wraps the FastAPI factory with global CORS and request logging. `/api/v1` includes auth, users, roles, business settings and health only. `get_db` owns the request transaction; function-scoped dependencies commit before response delivery. Services flush without committing. The posting kernel is internal; inventory is a Protocol, not implemented stock behavior. Foundation models are registered in `app/db/model_registry.py` and migration 0002. Future module migrations remain incremental.
 
 Tests never inherit the developer database URL. Set `ERP_TEST_DATABASE_URL` to a dedicated database ending in `_test` to enable real migration/auth/posting checks; each test creates and removes a random schema. `make test-local` from the root provisions its own temporary PostgreSQL cluster.
+
+For a local demo, seed just one administrator after migrations (from `backend`, with the virtual environment active):
+
+```sh
+python run.py --migrate --check-migrations
+python -m scripts.seed_admin
+```
+
+Sign in with business `demo`, email `admin@example.com`, and password `DemoAdmin123!`. The script creates one **Super Admin** user plus the business, settings, role definitions and audit record required for login; it creates no other dummy users or business transactions. Repeated or concurrent seed runs skip an existing administrator (either Admin or Super Admin), preserving their password and active status. It refuses installations with multiple administrators or partially initialized data. This protects seed/bootstrap runs from creating duplicates; it does not change user-management API rules. Dummy seeding is disabled in production; use the interactive `scripts.bootstrap_admin` there.
