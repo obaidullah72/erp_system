@@ -41,6 +41,8 @@ make worker
 
 Open **http://localhost:5173/login**. Vite proxies `/api` to port 8000; container Nginx proxies to `api:8000`. Native settings always load `backend/.env`; environment variables override it. Root `.env` is Compose-only. VITE settings are public; never put secrets there. Keep frontend/API same-origin through a proxy for refresh cookies.
 
+`make backend` uses `backend/run.py`, which checks applied migrations before starting. Run `backend/venv/bin/python backend/run.py --check-migrations` to check without serving, or `backend/venv/bin/python backend/run.py --migrate --reload` to apply pending migrations and start the development server. PostgreSQL and valid backend settings must be available first.
+
 `make install` uses `backend/requirements-dev.lock` and `frontend/package-lock.json`; Docker uses `backend/requirements.lock` and `npm ci`. Direct dependency manifests remain available for intentional upgrades. Python locks target Python 3.11; regenerate/test them when upgrading the interpreter.
 
 ## Verification

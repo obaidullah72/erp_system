@@ -11,7 +11,7 @@ install:
 	npm ci --prefix frontend
 
 backend:
-	cd backend && venv/bin/python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000 --no-access-log
+	$(BACKEND_PYTHON) backend/run.py --reload
 
 frontend:
 	npm run dev --prefix frontend
