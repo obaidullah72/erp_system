@@ -20,10 +20,8 @@ test('canvas loader remains visible during sign-in, then reaches workspace and r
     await expect(loader.locator('canvas')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeHidden()
     await page.screenshot({ path: testInfo.outputPath('signin-loader-desktop.png') })
-    await page.getByRole('button', { name: 'Switch to dark theme' }).click()
-    await page.screenshot({ path: testInfo.outputPath('signin-loader-desktop-dark.png') })
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
     await expect(loader).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
     await page.screenshot({ path: testInfo.outputPath('signin-loader-mobile.png') })
@@ -38,10 +36,45 @@ test('canvas loader remains visible during sign-in, then reaches workspace and r
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
 })
 
+test('full-screen loading design matches reference size and scales to mobile', async ({ page }, testInfo) => {
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.setViewportSize({ width: 1672, height: 941 })
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  await page.goto('/tests/visual/workspace-loader.html')
+  await expect(page.getByRole('heading', { name: 'Preparing your workspace…' })).toBeVisible()
+  await expect(page.locator('[aria-current="step"]')).toContainText('Loading workspace')
+  await expect(page.locator('.workspace-loading-footer')).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: testInfo.outputPath('workspace-loading-reference.png') })
+  for (const [theme, width, height] of [['dark', 1672, 941], ['light', 390, 844], ['dark', 320, 740]]) {
+    await page.setViewportSize({ width, height })
+    await page.emulateMedia({ colorScheme: theme })
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Preparing your workspace…' })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy()
+    await page.screenshot({ path: testInfo.outputPath(`workspace-loading-${theme}-${width}.png`), fullPage: true })
+  }
+  expect(errors).toEqual([])
+})
+
+test('site icons and manifest load with the application', async ({ page, request }) => {
+  await page.goto('/login')
+  await expect(page).toHaveTitle('TradeCore ERP')
+  const manifest = await (await request.get('/site.webmanifest')).json()
+  expect(manifest.name).toBe('TradeCore ERP')
+  for (const path of ['/favicon.svg', '/favicon-32.png', '/apple-touch-icon.png', ...manifest.icons.map((icon) => icon.src)]) {
+    const response = await request.get(path)
+    expect(response.ok()).toBeTruthy()
+    expect(response.headers()['content-type']).toMatch(/image\//)
+  }
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute('href', '/apple-touch-icon.png')
+})
+
 test('login form is readable in both themes and fits small screens', async ({ page }, testInfo) => {
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
   await page.goto('/login')
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
+  await expect(page.locator('.auth-footer')).toBeInViewport({ ratio: 1 })
   await page.screenshot({ path: testInfo.outputPath('login-desktop-light.png') })
   await page.getByRole('button', { name: 'Switch to dark theme' }).click()
   await expect(page.locator('html')).toHaveClass(/dark/)

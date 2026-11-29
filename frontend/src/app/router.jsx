@@ -13,7 +13,7 @@ import DraftPage from '../pages/workspaces/DraftPage'
 import GroupPage from '../pages/workspaces/GroupPage'
 import AdminEditorPage from '../pages/admin/AdminEditorPage'
 import SettingsPage from '../pages/admin/SettingsPage'
-import RadialPulseLoader from '../components/ui/RadialPulseLoader'
+import WorkspaceLoadingScreen from '../components/ui/WorkspaceLoadingScreen'
 import { resources, groups, groupSlug } from '../workspaces/catalog'
 const resourceRoutes=resources.flatMap((resource)=>resource.id==='business-settings'?[{path:resource.path,element:<SettingsPage/>}]:[
   {path:resource.path,element:<ResourcePage resource={resource}/>},
@@ -22,7 +22,7 @@ const resourceRoutes=resources.flatMap((resource)=>resource.id==='business-setti
 ])
 export const router=createBrowserRouter([
   {element:<AuthLayout/>,errorElement:<ErrorPage/>,children:[{path:'/login',element:<LoginPage/>}]},
-  {element:<ProtectedRoute/>,hydrateFallbackElement:<RadialPulseLoader text="Loading workspace…" fullScreen/>,errorElement:<ErrorPage/>,children:[{element:<DashboardLayout/>,children:[
+  {element:<ProtectedRoute/>,hydrateFallbackElement:<WorkspaceLoadingScreen text="Loading workspace…"/>,errorElement:<ErrorPage/>,children:[{element:<DashboardLayout/>,children:[
     {path:'/',element:<DashboardPage/>},
     ...groups.map((group)=>({path:'/workspace/'+groupSlug(group),element:<GroupPage group={group}/>})),
     ...resourceRoutes,

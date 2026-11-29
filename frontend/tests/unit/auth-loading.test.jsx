@@ -56,7 +56,9 @@ it('keeps a loader visible until authenticated navigation completes', async () =
   renderLogin({ loading: false, user: { name: 'Admin' } }, [
     { path: '/', loader: () => ready, element: <h1>Workspace ready</h1> },
   ])
-  expect(screen.getByRole('status')).toHaveTextContent('Opening your workspace')
+  expect(screen.getByRole('status')).toHaveTextContent('Preparing your workspace')
+  expect(screen.getByText('Verifying session').closest('li')).toHaveTextContent('complete')
+  expect(screen.getByText('Loading workspace').closest('li')).toHaveAttribute('aria-current', 'step')
   await act(async () => { finishNavigation(null) })
   expect(await screen.findByRole('heading', { name: 'Workspace ready' })).toBeVisible()
   expect(screen.queryByRole('status')).not.toBeInTheDocument()

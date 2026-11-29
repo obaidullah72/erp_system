@@ -1,5 +1,5 @@
 import { Outlet } from 'react-router-dom'
-import { Layers3, LockKeyhole, Moon, Sun } from 'lucide-react'
+import { LockKeyhole, Moon, Sun } from 'lucide-react'
 import { useTheme } from '../hooks/useTheme'
 export default function AuthLayout() {
   const { theme, toggleTheme } = useTheme()
@@ -8,7 +8,7 @@ export default function AuthLayout() {
     <div className="auth-shell">
       <header className="auth-header">
         <div className="auth-brand">
-          <span className="auth-brand-mark" aria-hidden="true"><Layers3 size={22} strokeWidth={1.8} /></span>
+          <span className="auth-brand-mark" aria-hidden="true"><img src="/brand-mark.svg" width="26" height="26" alt="" /></span>
           <div><p className="auth-brand-name">TradeCore<span> ERP</span></p><p className="auth-brand-caption">Your business workspace</p></div>
         </div>
         <button type="button" className="auth-theme-toggle" onClick={toggleTheme} aria-label={themeLabel} title={themeLabel}>

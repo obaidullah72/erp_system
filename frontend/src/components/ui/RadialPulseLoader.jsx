@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 export default function RadialPulseLoader({
   size = 112, color = '#0d9488', text = 'Preparing your workspace…', showText = true, fullScreen = false,
   description = 'Connecting to your business workspace.',
+  decorative = false,
 }) {
   const canvasRef = useRef(null)
   const animationRef = useRef(null)
@@ -64,11 +65,11 @@ export default function RadialPulseLoader({
     }
   }, [size, color])
 
-  return <div className={`radial-pulse-loader${fullScreen ? ' radial-pulse-loader-screen' : ''}`} role="status" aria-live="polite" aria-busy="true">
+  return <div className={`radial-pulse-loader${fullScreen ? ' radial-pulse-loader-screen' : ''}`} role={decorative ? undefined : 'status'} aria-live={decorative ? undefined : 'polite'} aria-busy={decorative ? undefined : true}>
     <div className="loader-orbit" aria-hidden="true"><canvas ref={canvasRef} style={{ width: size, height: size }} /></div>
-    <div className={showText ? 'loader-copy' : 'sr-only'}>
+    {!decorative && <div className={showText ? 'loader-copy' : 'sr-only'}>
       <p className="loader-text">{text}</p>
       {description && <p className="loader-description">{description}</p>}
-    </div>
+    </div>}
   </div>
 }

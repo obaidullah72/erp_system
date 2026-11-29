@@ -4,7 +4,7 @@ import { ArrowRight, CircleAlert, Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '../auth/useAuth'
 import Input from '../components/ui/Input'
 import Button from '../components/ui/Button'
-import RadialPulseLoader from '../components/ui/RadialPulseLoader'
+import WorkspaceLoadingScreen from '../components/ui/WorkspaceLoadingScreen'
 
 export default function LoginPage() {
   const { user, loading, login } = useAuth()
@@ -14,8 +14,8 @@ export default function LoginPage() {
   const location = useLocation()
   const target = location.state?.from
   const returnTo = target?.startsWith('/') && !target.startsWith('//') ? target : '/'
-  if (loading) return <RadialPulseLoader text="Checking your session…" description="Restoring access to your workspace." />
-  if (user) return <><RadialPulseLoader text="Opening your workspace…" description="You're signed in. Getting things ready." /><Navigate to={returnTo} replace /></>
+  if (loading) return <WorkspaceLoadingScreen />
+  if (user) return <><WorkspaceLoadingScreen stage="workspace" text="Preparing your workspace…" description="You're signed in. Opening your business workspace." /><Navigate to={returnTo} replace /></>
   async function submit(event) {
     event.preventDefault()
     setError(''); setBusy(true)
@@ -26,7 +26,7 @@ export default function LoginPage() {
     finally { setBusy(false) }
   }
   return <>
-    {busy && <RadialPulseLoader text="Signing you in…" description="Verifying your details. Please wait." />}
+    {busy && <WorkspaceLoadingScreen text="Signing you in…" description="Verifying your details. Please wait." />}
     <div className="auth-form-content" hidden={busy}>
       <p className="auth-eyebrow">WORKSPACE ACCESS</p>
       <h1 className="auth-title">Welcome back</h1>
