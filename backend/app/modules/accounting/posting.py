@@ -11,6 +11,7 @@ from app.modules.accounting.schemas import PostingEvent
 from app.modules.accounting.periods import OpenPeriodPolicy
 from app.modules.audit_logs.service import audit
 from app.shared.errors import BusinessError
+from app.auth.repository import permissions_for
 
 
 def post_event(db, event: PostingEvent, mappings: dict[str, UUID], idempotency_key: str,
@@ -45,8 +46,11 @@ def post_event(db, event: PostingEvent, mappings: dict[str, UUID], idempotency_k
                 return existing.result_id
             if settings.currency != event.currency:
                 raise BusinessError('currency_mismatch', 'Posting currency must match business base currency', 422)
-            if not db.scalar(select(User.id).where(User.id == event.actor_id, User.business_id == event.business_id, User.active.is_(True))):
+            actor = db.scalar(select(User).where(User.id == event.actor_id, User.business_id == event.business_id, User.active.is_(True)))
+            if not actor:
                 raise BusinessError('invalid_actor', 'Active same-business actor required', 422)
+            if 'accounting:post' not in permissions_for(db, actor):
+                raise BusinessError('posting_forbidden', 'Accounting posting permission required', 403)
             accounts = list(db.scalars(select(Account).where(Account.id.in_(set(mappings.values())),
                             Account.business_id == event.business_id, Account.active.is_(True)).with_for_update()))
             if len(accounts) != len(set(mappings.values())):

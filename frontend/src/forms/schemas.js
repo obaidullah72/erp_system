@@ -37,7 +37,7 @@ export const userSchema = (editing) => z.object({
   role_ids: z.array(z.string()), active: z.boolean(),
 })
 export const roleSchema = z.object({ name: z.string().regex(/^[A-Za-z][A-Za-z0-9 _-]*$/, 'Start with a letter; use letters, numbers, spaces, underscores or hyphens').max(80), permissions: z.array(z.string()) })
-export const businessSettingsSchema = z.object({ currency: z.string().regex(/^[A-Z]{3}$/, 'Use a three-letter currency code'), timezone: z.string().min(1).refine((value) => { try { new Intl.DateTimeFormat('en', { timeZone: value }); return true } catch { return false } }, 'Enter a valid IANA timezone') })
+export const businessSettingsSchema = z.object({ name:z.string().trim().min(1).max(160).optional(), fiscal_year_start_month:z.coerce.number().int().min(1).max(12).default(1), fiscal_year_start_day:z.coerce.number().int().min(1).max(31).default(1), address:z.string().max(1000).default(''),phone:z.string().max(50).default(''),email:z.union([z.literal(''),z.email()]).default(''),tax_id:z.string().max(100).default(''), currency: z.string().regex(/^[A-Z]{3}$/, 'Use a three-letter currency code'), timezone: z.string().min(1).refine((value) => { try { new Intl.DateTimeFormat('en', { timeZone: value }); return true } catch { return false } }, 'Enter a valid IANA timezone') })
 export function applyBackendErrors(error, setError) {
   for (const detail of error.response?.data?.error?.details || []) {
     const path = detail.location?.filter((part) => part !== 'body').join('.')

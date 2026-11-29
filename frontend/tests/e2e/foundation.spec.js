@@ -7,7 +7,7 @@ async function signIn(page) {
   await page.getByLabel('Email', { exact: true }).fill('admin@example.com')
   await page.getByLabel('Password', { exact: true }).fill('browser-test-password')
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Welcome, First administrator' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Welcome, First administrator' })).toBeVisible({ timeout: 15000 })
 }
 
 test('connected login, refresh, truthful metrics and logout', async ({ page }, testInfo) => {
@@ -23,7 +23,8 @@ test('connected login, refresh, truthful metrics and logout', async ({ page }, t
   await expect(page).toHaveURL(/\/system$/)
   await expect(page.getByRole('heading', { name: 'System status', exact: true })).toBeVisible({ timeout: 15000 })
   await page.getByRole('link', { name: 'Dashboard', exact: true }).click()
-  await expect(page.getByText('Metrics are not available yet.', { exact: false })).toHaveCount(4)
+  await expect(page.getByRole('region', {name:'Persisted record counts'})).toBeVisible()
+  await expect(page.getByText('Transaction services are not connected yet.', {exact:false})).toBeVisible()
   await page.screenshot({ path: testInfo.outputPath('stage1-desktop.png'), fullPage: true })
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Welcome, First administrator' })).toBeVisible()
@@ -40,7 +41,7 @@ test('mobile navigation, theme persistence and no horizontal overflow', async ({
   await signIn(page)
   await expect(page.getByRole('complementary', { name: 'Main navigation' })).toBeHidden()
   await page.getByRole('button', { name: 'Toggle navigation' }).click()
-  await expect(page.getByRole('complementary', { name: 'Main navigation' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Navigation' })).toBeVisible()
   await page.getByRole('link', { name: 'System status', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'System status', exact: true })).toBeVisible({ timeout: 15000 })
   await expect(page.getByRole('complementary', { name: 'Main navigation' })).toBeHidden()

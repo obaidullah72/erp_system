@@ -241,3 +241,7 @@ websockets==17.4
     # via
     #   -c backend/requirements.lock
     #   uvicorn
+
+Pillow==12.3.0
+python-multipart==0.0.33
+ruff==0.17.6

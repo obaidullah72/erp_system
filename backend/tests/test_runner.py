@@ -73,7 +73,7 @@ def test_runner_migrates_only_when_requested(database, tmp_path):
     assert "Applying pending migrations" in result.stdout
     assert "up to date" in result.stdout
     with database.connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0002_foundation_tables"
+        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == __import__('alembic.script', fromlist=['ScriptDirectory']).ScriptDirectory.from_config(config).get_current_head()
 
     result = run_cli(tmp_path, "--migrate", "--check-migrations", database_url=url)
     assert result.returncode == 0, result.stderr

@@ -133,3 +133,6 @@ wcwidth==0.9.4
     # via prompt-toolkit
 websockets==17.4
     # via uvicorn
+
+Pillow==12.3.0
+python-multipart==0.0.33

@@ -15,13 +15,7 @@ export function serviceFor(resource) {
   return {
     list,
     async get(id, signal) {
-      // Stage 1 has no GET /users/:id or /roles/:id. Traverse its supported list contract.
-      for (let page = 1; ; page++) {
-        const data = await list({ page, page_size: 100 }, signal)
-        const record = data.items.find((item) => item.id === id)
-        if (record) return record
-        if (page * 100 >= data.total) { const error = new Error('Record not found.'); error.status = 404; throw error }
-      }
+      return (await api.get(`${resource.endpoint}/${encodeURIComponent(id)}`, { signal })).data
     },
     async create(payload) { return (await api.post(resource.endpoint, payload)).data },
     async update(id, payload) { return (await api.patch(`${resource.endpoint}/${encodeURIComponent(id)}`, payload)).data },

@@ -1,0 +1,170 @@
+[
+  {
+    "phase": 1,
+    "requirement": "Authentication and live authorization",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 1,
+    "requirement": "Fresh migrations and rollback",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 1,
+    "requirement": "Journal account/currency/permission/audit/idempotency guards",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 1,
+    "requirement": "Business profile and fiscal year",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 1,
+    "requirement": "User and role item APIs",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 1,
+    "requirement": "Dashboard summary and connected UI",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 1,
+    "requirement": "Responsive shell, theme and errors",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 1,
+    "requirement": "Docker, health, worker and documentation",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 2,
+    "requirement": "Units and precision",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 2,
+    "requirement": "Categories and cycle prevention",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 2,
+    "requirement": "Brands and manufacturers",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 2,
+    "requirement": "Warehouses and archive protection",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 2,
+    "requirement": "Products and SKU/barcode/QR uniqueness",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 2,
+    "requirement": "Product prices, attributes and status",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 2,
+    "requirement": "Product conversions and immutable base unit",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 2,
+    "requirement": "Product supplier associations",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 2,
+    "requirement": "Validated image storage and delivery",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 2,
+    "requirement": "Shared parties and role profiles",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 2,
+    "requirement": "Contacts, addresses, tax and terms",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 2,
+    "requirement": "Opening balance drafts and separate role summaries",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 2,
+    "requirement": "Product history and barcode printing",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 2,
+    "requirement": "Connected list/detail/create/edit/archive screens",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 2,
+    "requirement": "Tenant isolation, concurrency and permissions",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  },
+  {
+    "phase": 2,
+    "requirement": "API/database/browser regression coverage",
+    "status": "pending",
+    "implementation": [],
+    "verification": []
+  }
+]

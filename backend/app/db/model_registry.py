@@ -29,8 +29,15 @@ class BusinessSettings(Base):
     business_id: Mapped[UUID] = mapped_column(ForeignKey('businesses.id'), primary_key=True)
     currency: Mapped[str] = mapped_column(String(3), default='PKR')
     timezone: Mapped[str] = mapped_column(String(64), default='Asia/Karachi')
+    fiscal_year_start_month: Mapped[int] = mapped_column(Integer, default=1, server_default='1')
+    fiscal_year_start_day: Mapped[int] = mapped_column(Integer, default=1, server_default='1')
+    address: Mapped[str] = mapped_column(String(1000), default='', server_default='')
+    phone: Mapped[str] = mapped_column(String(50), default='', server_default='')
+    email: Mapped[str] = mapped_column(String(254), default='', server_default='')
+    tax_id: Mapped[str] = mapped_column(String(100), default='', server_default='')
     version: Mapped[int] = mapped_column(Integer, default=1)
-    __table_args__ = (CheckConstraint('version > 0', name='version_positive'),)
+    __table_args__ = (CheckConstraint('version > 0', name='version_positive'),
+                      CheckConstraint('fiscal_year_start_month BETWEEN 1 AND 12 AND fiscal_year_start_day BETWEEN 1 AND 31', name='fiscal_start'),)
 
 
 class User(Entity, Base):

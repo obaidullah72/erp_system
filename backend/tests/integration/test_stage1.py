@@ -33,7 +33,7 @@ def test_migrations_bootstrap_roles_and_refusal(seeded):
     with sessions.begin() as db:
         assert set(db.scalars(select(Role.name))) == set(ROLE_GRANTS)
         assert db.scalar(select(func.count()).select_from(User)) == 1
-        assert db.scalar(text('SELECT version_num FROM alembic_version')) == '0002_foundation_tables'
+        assert db.scalar(text('SELECT version_num FROM alembic_version')) == __import__('alembic.script', fromlist=['ScriptDirectory']).ScriptDirectory.from_config(__import__('alembic.config', fromlist=['Config']).Config('alembic.ini')).get_current_head()
         assert db.get(User, uid).password_hash.startswith('$argon2id$')
         with pytest.raises(ValueError, match='already initialized'):
             bootstrap(db, 'another', 'Another', 'another@example.com', 'another-password')

@@ -1,5 +1,5 @@
 from uuid import UUID
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, HTTPException
 from sqlalchemy import select, func
 from app.auth.dependencies import require
 from app.db.session import get_db
@@ -8,6 +8,14 @@ from app.modules.users.schemas import UserCreate, UserUpdate, UserRead, UserPage
 from app.modules.users.service import create_user, update_user, view
 
 router = APIRouter(prefix='/users', tags=['Users'])
+
+
+@router.get('/{user_id}', response_model=UserRead)
+def detail(user_id: UUID, identity=Depends(require('users:read')), db=Depends(get_db, scope='function')):
+    user = db.scalar(select(User).where(User.id == user_id, User.business_id == identity.user.business_id))
+    if not user:
+        raise HTTPException(404, 'User not found')
+    return view(db, user)
 
 
 @router.get('', response_model=UserPage)

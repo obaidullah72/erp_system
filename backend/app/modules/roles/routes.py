@@ -1,5 +1,5 @@
 from uuid import UUID
-from fastapi import APIRouter, Depends, Request, Query
+from fastapi import APIRouter, Depends, Request, Query, HTTPException
 from sqlalchemy import select, func
 from app.auth.dependencies import require
 from app.core.permissions import PERMISSIONS
@@ -23,6 +23,14 @@ def listing(page: int = Query(1, ge=1), page_size: int = Query(25, ge=1, le=100)
 @router.get('/permissions', response_model=list[str])
 def permissions(identity=Depends(require('roles:read'))):
     return sorted(PERMISSIONS)
+
+
+@router.get('/{role_id}', response_model=RoleRead)
+def detail(role_id: UUID, identity=Depends(require('roles:read')), db=Depends(get_db, scope='function')):
+    role = db.scalar(select(Role).where(Role.id == role_id, Role.business_id == identity.user.business_id))
+    if not role:
+        raise HTTPException(404, 'Role not found')
+    return view(db, role)
 
 
 @router.post('', response_model=RoleRead, status_code=201)
