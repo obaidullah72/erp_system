@@ -6,6 +6,8 @@ import Input from '../components/ui/Input'
 import Button from '../components/ui/Button'
 import WorkspaceLoadingScreen from '../components/ui/WorkspaceLoadingScreen'
 
+const MIN_SIGN_IN_LOADING_MS = 5000
+
 export default function LoginPage() {
   const { user, loading, login } = useAuth()
   const [error, setError] = useState('')
@@ -15,13 +17,18 @@ export default function LoginPage() {
   const target = location.state?.from
   const returnTo = target?.startsWith('/') && !target.startsWith('//') ? target : '/'
   if (loading) return <WorkspaceLoadingScreen />
-  if (user) return <><WorkspaceLoadingScreen stage="workspace" text="Preparing your workspace…" description="You're signed in. Opening your business workspace." /><Navigate to={returnTo} replace /></>
+  if (user) return <><WorkspaceLoadingScreen stage="workspace" text="Preparing your workspace…" description="You're signed in. Opening your business workspace." />{!busy && <Navigate to={returnTo} replace />}</>
   async function submit(event) {
     event.preventDefault()
+    if (busy) return
+    const startedAt = performance.now()
     setError(''); setBusy(true)
     const values = Object.fromEntries(new FormData(event.currentTarget))
     try {
       await login(values)
+      // Include the request time so slow responses do not add another five seconds.
+      const remaining = MIN_SIGN_IN_LOADING_MS - (performance.now() - startedAt)
+      if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining))
     } catch (failure) { setError(failure.userMessage || 'Sign-in failed.') }
     finally { setBusy(false) }
   }

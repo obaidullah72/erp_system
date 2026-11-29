@@ -13,6 +13,7 @@ test('canvas loader remains visible during sign-in, then reaches workspace and r
   let releaseLogin
   const gate = new Promise((resolve) => { releaseLogin = resolve })
   await page.route('**/api/v1/auth/login', async (route) => { await gate; await route.continue() })
+  const startedAt = Date.now()
   try {
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()
     const loader = page.getByRole('status').filter({ hasText: 'Signing you in' })
@@ -28,7 +29,8 @@ test('canvas loader remains visible during sign-in, then reaches workspace and r
   } finally {
     releaseLogin()
   }
-  await expect(page.getByRole('heading', { name: 'Welcome, First administrator' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Welcome, First administrator' })).toBeVisible({ timeout: 15000 })
+  expect(Date.now() - startedAt).toBeGreaterThanOrEqual(5000)
   await expect(page).toHaveURL(/\/$/)
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Welcome, First administrator' })).toBeVisible()

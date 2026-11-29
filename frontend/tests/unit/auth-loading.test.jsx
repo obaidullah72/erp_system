@@ -1,4 +1,5 @@
-import { act, render, screen } from '@testing-library/react'
+import { useState } from 'react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -15,7 +16,7 @@ beforeEach(() => {
   vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(7)
   vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {})
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
 
 function renderLogin(auth, routes = []) {
   const router = createMemoryRouter([
@@ -62,6 +63,33 @@ it('keeps a loader visible until authenticated navigation completes', async () =
   await act(async () => { finishNavigation(null) })
   expect(await screen.findByRole('heading', { name: 'Workspace ready' })).toBeVisible()
   expect(screen.queryByRole('status')).not.toBeInTheDocument()
+})
+
+it.each([100, 6000])('keeps successful sign-in visible for at least five seconds with a %i ms request', async (requestMs) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  let finishLogin
+  const request = new Promise((resolve) => { finishLogin = resolve })
+  function SignInProvider({ children }) {
+    const [user, setUser] = useState(null)
+    async function login() { await request; setUser({ name: 'Admin' }) }
+    return <AuthContext.Provider value={{ loading: false, user, login }}>{children}</AuthContext.Provider>
+  }
+  const router = createMemoryRouter([
+    { path: '/login', element: <LoginPage /> },
+    { path: '/', element: <h1>Workspace ready</h1> },
+  ], { initialEntries: ['/login'] })
+  render(<SignInProvider><RouterProvider router={router} /></SignInProvider>)
+  fireEvent.submit(screen.getByRole('button', { name: 'Sign in' }).closest('form'))
+  await act(async () => { await vi.advanceTimersByTimeAsync(requestMs) })
+  expect(screen.getByRole('status')).toHaveTextContent('Signing you in')
+  await act(async () => { finishLogin() })
+  if (requestMs < 5000) {
+    expect(screen.getByRole('status')).toHaveTextContent('Preparing your workspace')
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000 - requestMs - 1) })
+    expect(screen.queryByRole('heading', { name: 'Workspace ready' })).not.toBeInTheDocument()
+    await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+  }
+  expect(screen.getByRole('heading', { name: 'Workspace ready' })).toBeVisible()
 })
 
 it('stops animation when unmounted', () => {
