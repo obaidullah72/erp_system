@@ -14,6 +14,7 @@
   color: #103d40;
 }
 .workspace-loading-content { width: 100%; max-width: 1040px; text-align: center; }
+.workspace-loading-success { position: absolute; inset: 0; margin: auto; color: #00a994; }
 .workspace-loading-brand { display: flex; align-items: center; justify-content: center; gap: 32px; margin-bottom: 40px; }
 .workspace-loading-brand img { flex-shrink: 0; }
 .workspace-loading-brand-copy { padding-left: 32px; border-left: 2px solid #6d989b; text-align: left; }

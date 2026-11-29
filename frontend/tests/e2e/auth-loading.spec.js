@@ -29,6 +29,13 @@ test('canvas loader remains visible during sign-in, then reaches workspace and r
   } finally {
     releaseLogin()
   }
+  const progress = page.getByRole('list', { name: 'Sign-in progress' })
+  await expect(progress.locator('.is-complete')).toHaveCount(1)
+  await expect(progress.locator('[aria-current="step"]')).toContainText('Loading workspace')
+  await expect(progress.locator('[aria-current="step"]')).toContainText('Ready to work')
+  await expect(progress.locator('.is-complete')).toHaveCount(3)
+  await expect(page.getByRole('status')).toHaveAttribute('aria-busy', 'false')
+  await page.screenshot({ path: testInfo.outputPath('signin-all-steps-complete.png') })
   await expect(page.getByRole('heading', { name: 'Welcome, First administrator' })).toBeVisible({ timeout: 15000 })
   expect(Date.now() - startedAt).toBeGreaterThanOrEqual(5000)
   await expect(page).toHaveURL(/\/$/)
