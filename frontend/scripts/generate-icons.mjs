@@ -20,6 +20,16 @@ try {
     await writeFile(new URL(filename, publicDir), Buffer.from(data, 'base64'))
     console.log(`Created ${fileURLToPath(new URL(filename, publicDir))}`)
   }
+  const png = await readFile(new URL('favicon-32.png', publicDir))
+  const header = Buffer.alloc(22)
+  header.writeUInt16LE(1, 2)
+  header.writeUInt16LE(1, 4)
+  header[6] = header[7] = 32
+  header.writeUInt16LE(1, 10)
+  header.writeUInt16LE(32, 12)
+  header.writeUInt32LE(png.length, 14)
+  header.writeUInt32LE(22, 18)
+  await writeFile(new URL('favicon.ico', publicDir), Buffer.concat([header, png]))
 } finally {
   await browser.close()
 }
