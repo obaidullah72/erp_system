@@ -8,7 +8,7 @@ export function serviceFor(resource) {
   const pending = () => Promise.reject(new CapabilityUnavailable(resource.title))
   if (resource.status !== 'connected') return { list: pending, get: pending, create: pending, update: pending, archive: pending, action: pending, export: pending }
   const list = async (params = {}, signal) => {
-    const accepted = resource.id === 'users' ? ['page', 'page_size', 'q', 'active'] : ['page', 'page_size']
+    const accepted = resource.master ? ['page','page_size','q','active','archived','sort','category_id','brand_id','product_id','party_id'] : resource.id === 'users' ? ['page', 'page_size', 'q', 'active'] : ['page', 'page_size']
     const query = Object.fromEntries(Object.entries(params).filter(([key, value]) => accepted.includes(key) && value !== '' && value != null))
     return (await api.get(resource.endpoint, { params: query, signal })).data
   }
@@ -19,7 +19,7 @@ export function serviceFor(resource) {
     },
     async create(payload) { return (await api.post(resource.endpoint, payload)).data },
     async update(id, payload) { return (await api.patch(`${resource.endpoint}/${encodeURIComponent(id)}`, payload)).data },
-    archive: pending, action: pending, export: pending,
+    archive: resource.master ? async (id, payload) => (await api.post(`${resource.endpoint}/${encodeURIComponent(id)}/archive`,payload)).data : pending, action: pending, export: pending,
   }
 }
 export const settingsService = {

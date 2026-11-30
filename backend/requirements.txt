@@ -11,3 +11,6 @@ celery[redis]>=5.4,<6
 
 Pillow>=11,<13
 python-multipart>=0.0.20,<1
+
+python-barcode>=0.16,<1
+qrcode>=8,<9

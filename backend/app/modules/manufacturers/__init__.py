@@ -1,0 +1,1 @@
+"""Persisted manufacturers contracts."""

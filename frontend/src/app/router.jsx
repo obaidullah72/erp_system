@@ -1,3 +1,6 @@
+import MasterListPage from '../pages/master/MasterListPage'
+import MasterDetailPage from '../pages/master/MasterDetailPage'
+import MasterEditorPage from '../pages/master/MasterEditorPage'
 import { createBrowserRouter } from 'react-router-dom'
 import DashboardLayout from '../layouts/DashboardLayout'
 import AuthLayout from '../layouts/AuthLayout'
@@ -16,9 +19,9 @@ import SettingsPage from '../pages/admin/SettingsPage'
 import WorkspaceLoadingScreen from '../components/ui/WorkspaceLoadingScreen'
 import { resources, groups, groupSlug } from '../workspaces/catalog'
 const resourceRoutes=resources.flatMap((resource)=>resource.id==='business-settings'?[{path:resource.path,element:<SettingsPage/>}]:[
-  {path:resource.path,element:<ResourcePage resource={resource}/>},
-  ...(resource.writable?[{path:resource.path+'/new',element:resource.status==='connected'?<AdminEditorPage resource={resource}/>:<DraftPage resource={resource}/>},{path:resource.path+'/:id/edit',element:resource.status==='connected'?<AdminEditorPage resource={resource}/>:<DraftPage resource={resource}/>}]:[]),
-  {path:resource.path+'/:id',element:<DetailPage resource={resource}/>},
+  {path:resource.path,element:resource.master?<MasterListPage resource={resource}/>:<ResourcePage resource={resource}/>},
+  ...(resource.writable?[{path:resource.path+'/new',element:resource.master?<MasterEditorPage resource={resource}/>:resource.status==='connected'?<AdminEditorPage resource={resource}/>:<DraftPage resource={resource}/>},{path:resource.path+'/:id/edit',element:resource.master?<MasterEditorPage resource={resource}/>:resource.status==='connected'?<AdminEditorPage resource={resource}/>:<DraftPage resource={resource}/>}]:[]),
+  {path:resource.path+'/:id',element:resource.master?<MasterDetailPage resource={resource}/>:<DetailPage resource={resource}/>},
 ])
 export const router=createBrowserRouter([
   {element:<AuthLayout/>,errorElement:<ErrorPage/>,children:[{path:'/login',element:<LoginPage/>}]},

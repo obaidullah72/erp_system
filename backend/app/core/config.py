@@ -15,6 +15,9 @@ class Settings(BaseSettings):
         env_file=Path(__file__).resolve().parents[2] / ".env",
         env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True,
     )
+    image_storage_backend: Literal['database', 'filesystem'] = 'database'
+    image_storage_path: Path = Path(__file__).resolve().parents[2] / 'storage' / 'images'
+    image_max_bytes: int = Field(default=5242880,ge=1024,le=5242880)
     app_name: str = "ERP Foundation"
     environment: Literal["development", "test", "production"] = "development"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"

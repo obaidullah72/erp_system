@@ -1,6 +1,6 @@
 import pytest
 
-jwt = pytest.importorskip("jwt", reason="PyJWT dependency is not installed")
+import jwt
 from app.core.config import get_settings
 from app.core.security import create_access_token, decode_access_token
 

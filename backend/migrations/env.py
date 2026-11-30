@@ -3,7 +3,8 @@ from app.core.config import get_settings
 from app.db.base import Base
 from app.db.session import engine
 
-import app.db.model_registry  # noqa: F401 — register only concrete foundation models
+import app.db.model_registry  # noqa: F401
+import app.modules.master_data.models  # noqa: F401
 target_metadata = Base.metadata
 
 if context.is_offline_mode():

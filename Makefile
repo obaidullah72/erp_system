@@ -22,8 +22,11 @@ worker:
 build:
 	npm run build --prefix frontend
 
-lint:
+lint: lint-backend
 	npm run lint --prefix frontend
+
+lint-backend:
+	backend/venv/bin/ruff check backend
 
 test:
 	cd backend && venv/bin/python -m pytest -q

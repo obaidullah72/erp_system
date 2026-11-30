@@ -136,3 +136,6 @@ websockets==17.4
 
 Pillow==12.3.0
 python-multipart==0.0.33
+
+python-barcode==0.16.1
+qrcode==8.2

@@ -1,5 +1,6 @@
 import definitions from './catalog.json'
-export const resources = definitions
+import { masterDefinitions } from '../pages/master/definitions'
+export const resources = definitions.map((resource) => masterDefinitions[resource.id] ? { ...resource, master: true, status:'connected', writable:true, endpoint: masterDefinitions[resource.id].endpoint || '/'+resource.id } : resource)
 export const resourceById = Object.fromEntries(resources.map((resource) => [resource.id, resource]))
 export const groups = ['Master data', 'Inventory', 'Purchases', 'Sales', 'Accounting', 'Manufacturing', 'Reports', 'Administration']
 export const groupSlug = (name) => name.toLowerCase().replaceAll(' ', '-')

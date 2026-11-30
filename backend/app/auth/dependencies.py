@@ -3,7 +3,6 @@ from uuid import UUID
 import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
 from app.core.security import decode_access_token
 from app.db.session import get_db
 from app.db.model_registry import AuthSession, Business, User, now

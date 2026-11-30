@@ -3,7 +3,7 @@ name: tradecore
 x-api-environment: &api-environment
   ENVIRONMENT: development
   REDIS_URL: redis://redis:6379/0
-  DATABASE_URL: postgresql+psycopg://erp:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in root .env}@db:5432/erp
+  DATABASE_URL: postgresql+psycopg://erp_runtime:${ERP_RUNTIME_PASSWORD:?Set ERP_RUNTIME_PASSWORD in root .env}@db:5432/erp
   JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in root .env}
   CORS_ORIGINS: '["http://localhost:5173","http://127.0.0.1:5173","http://localhost:8080"]'
 
@@ -28,8 +28,11 @@ services:
   migrate:
     build: ./backend
     image: tradecore-api:phase1
-    environment: *api-environment
-    command: ["python", "-m", "alembic", "upgrade", "head"]
+    environment:
+      <<: *api-environment
+      DATABASE_URL: postgresql+psycopg://erp:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in root .env}@db:5432/erp
+      ERP_RUNTIME_PASSWORD: ${ERP_RUNTIME_PASSWORD:?Set ERP_RUNTIME_PASSWORD in root .env}
+    command: ["python", "-m", "scripts.migrate_deployment"]
     depends_on:
       db:
         condition: service_healthy

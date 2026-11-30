@@ -1,3 +1,5 @@
+from argon2 import PasswordHasher
+from argon2.exceptions import VerificationError, InvalidHashError
 from datetime import datetime, timedelta, timezone
 import jwt
 from app.core.config import get_settings
@@ -25,8 +27,6 @@ def decode_access_token(token: str) -> dict:
                       audience=settings.jwt_audience, options={"require": ["exp", "iat", "sub", "iss", "aud"]})
 
 
-from argon2 import PasswordHasher
-from argon2.exceptions import VerificationError, InvalidHashError
 
 _hasher = PasswordHasher()
 _dummy_hash = _hasher.hash('constant-time-invalid-user-placeholder')

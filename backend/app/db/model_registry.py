@@ -3,7 +3,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
 from sqlalchemy import (BigInteger, text, Boolean, CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint,
-                        Index, Integer, JSON, Numeric, String, UniqueConstraint)
+                        Index, Integer, Numeric, String, UniqueConstraint)
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 
