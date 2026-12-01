@@ -257,6 +257,18 @@ def track(db, name, row, identity, action, before, after, request_id):
     audit(db, row.business_id, identity.user.id, f"{name}.{action}", row.id, request_id)
 
 
+def guard_inventory_stock(db, model, bid, uid):
+    from app.modules.inventory.models import StockBalance
+
+    if model not in (m.Product, m.Warehouse):
+        return
+    column = StockBalance.product_id if model is m.Product else StockBalance.warehouse_id
+    if db.scalar(select(StockBalance.id).where(
+        StockBalance.business_id == bid, column == uid, StockBalance.on_hand > 0,
+    ).limit(1)):
+        raise BusinessError("stock_exists", "Move or reconcile remaining stock before deactivating this record")
+
+
 def save(db, name, identity, payload, request_id=None, record_id=None):
     spec = RESOURCES[name]
     bid = identity.user.business_id
@@ -279,6 +291,8 @@ def save(db, name, identity, payload, request_id=None, record_id=None):
             [{**e, "loc": ("body", *e["loc"])} for e in error.errors()]
         ) from None
     data = valid.model_dump()
+    if row and (data.get("active") is False or (data.get("kind") == "service" and getattr(row, "kind", None) != "service")):
+        guard_inventory_stock(db, spec.model, bid, row.id)
     validate_references(db, spec, bid, data, row)
     if spec.role:
         row = save_party(db, spec, identity, data, row, submitted)
@@ -422,6 +436,7 @@ def archive(db, name, identity, record_id, version, request_id=None):
         raise BusinessError(
             "version_conflict", "Record changed. Reload before archiving."
         )
+    guard_inventory_stock(db, spec.model, bid, row.id)
     if before["archived"]:
         return before
     references = []

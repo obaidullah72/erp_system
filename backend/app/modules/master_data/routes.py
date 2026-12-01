@@ -111,7 +111,7 @@ def history(
         total=db.scalar(select(func.count()).select_from(m.MasterChange).where(*where)),
         page=page,
         page_size=page_size,
-        transactions_available=False,
+        transactions_available="inventory:read" in identity.permissions,
     )
 
 

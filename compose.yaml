@@ -89,6 +89,18 @@ services:
       start_period: 15s
     restart: unless-stopped
 
+  beat:
+    build: ./backend
+    image: tradecore-api:phase1
+    environment: *api-environment
+    command: ["celery", "-A", "app.workers.celery_app:celery_app", "beat", "--loglevel=WARNING", "--schedule=/tmp/erp-celerybeat"]
+    depends_on:
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
   frontend:
     build: ./frontend
     ports:

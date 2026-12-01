@@ -1,6 +1,8 @@
 import MasterListPage from '../pages/master/MasterListPage'
 import MasterDetailPage from '../pages/master/MasterDetailPage'
 import MasterEditorPage from '../pages/master/MasterEditorPage'
+import { InventoryList, InventoryDetail, InventoryPolicy } from '../pages/inventory/InventoryPage'
+import { inventoryDefinitions } from '../pages/inventory/definitions'
 import { createBrowserRouter } from 'react-router-dom'
 import DashboardLayout from '../layouts/DashboardLayout'
 import AuthLayout from '../layouts/AuthLayout'
@@ -18,7 +20,10 @@ import AdminEditorPage from '../pages/admin/AdminEditorPage'
 import SettingsPage from '../pages/admin/SettingsPage'
 import WorkspaceLoadingScreen from '../components/ui/WorkspaceLoadingScreen'
 import { resources, groups, groupSlug } from '../workspaces/catalog'
-const resourceRoutes=resources.flatMap((resource)=>resource.id==='business-settings'?[{path:resource.path,element:<SettingsPage/>}]:[
+const resourceRoutes=resources.flatMap((resource)=>resource.id==='business-settings'?[{path:resource.path,element:<SettingsPage/>}]:resource.inventory?[
+  {path:resource.path,element:<InventoryList key={resource.id} resource={resource}/>},
+  ...(inventoryDefinitions[resource.id].detail?[{path:resource.path+'/:id',element:<InventoryDetail key={resource.id} resource={resource}/>}]:[]),
+]:[
   {path:resource.path,element:resource.master?<MasterListPage resource={resource}/>:<ResourcePage resource={resource}/>},
   ...(resource.writable?[{path:resource.path+'/new',element:resource.master?<MasterEditorPage resource={resource}/>:resource.status==='connected'?<AdminEditorPage resource={resource}/>:<DraftPage resource={resource}/>},{path:resource.path+'/:id/edit',element:resource.master?<MasterEditorPage resource={resource}/>:resource.status==='connected'?<AdminEditorPage resource={resource}/>:<DraftPage resource={resource}/>}]:[]),
   {path:resource.path+'/:id',element:resource.master?<MasterDetailPage resource={resource}/>:<DetailPage resource={resource}/>},
@@ -29,6 +34,7 @@ export const router=createBrowserRouter([
     {path:'/',element:<DashboardPage/>},
     ...groups.map((group)=>({path:'/workspace/'+groupSlug(group),element:<GroupPage group={group}/>})),
     ...resourceRoutes,
+    {path:'/inventory-policy',element:<InventoryPolicy/>},
     {path:'/system',lazy:async()=>({Component:(await import('../pages/SystemStatusPage')).default})},
     {path:'/roadmap',element:<RoadmapPage/>},
     {path:'*',element:<NotFoundPage/>},

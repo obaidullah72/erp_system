@@ -1,8 +1,8 @@
 # /api/v1 contract baseline
 
-**Source reconciliation (2026-11-24):** the populated [Phase 1–8 sources](erp-source/00_README.md) now define the authoritative proposed module routes. The implemented route table below remains accurate. Some early planned names below differ from those sources and are retained only as an explicit historical baseline until the affected modules are implemented. Use [source contract differences](source-reconciliation.md#contract-differences) and the [40-report registry](report-catalog.json) for current proposals. No planned source route has been added to OpenAPI merely because it appears in a document.
+**Source reconciliation (2026-11-24):** the populated [Phase 1–8 sources](erp-source/00_README.md) now define the authoritative proposed module routes. Some early planned names below differ from those sources and are retained only as an explicit historical baseline until the affected modules are implemented. Use [source contract differences](source-reconciliation.md#contract-differences) and the [40-report registry](report-catalog.json) for current proposals. No planned source route has been added to OpenAPI merely because it appears in a document.
 
-OpenAPI at `/openapi.json` and `/docs` (development only) describes **implemented HTTP routes only**. Planned paths below intentionally return 404 today. The internal posting and inventory contracts are Python contracts, not public HTTP endpoints. The committed `docs/openapi.json` snapshot is regenerated with `make contracts`. This baseline is version 1; incompatible wire changes require a new API version.
+OpenAPI at `/openapi.json` and `/docs` (development only) describes **implemented HTTP routes only**. Planned paths below intentionally return 404 today. The accounting posting kernel is an internal Python contract. The committed `docs/openapi.json` snapshot is regenerated with `make contracts`. This baseline is version 1; incompatible wire changes require a new API version.
 
 ## Implemented routes
 
@@ -39,6 +39,23 @@ User read DTO: `{id,email,name,active,version,role_ids}`. Role DTO: `{id,name,sy
 - Transient SQLSTATE 40001/40P01: future orchestration may retry the entire command at most three times with jitter and unchanged idempotency key. Stage 1 kernel leaves retry ownership to the caller; it never commits or retries a partial transaction.
 - Request transaction commits **before** sending the response (`Depends(..., scope='function')`); exceptions roll back writes, audit and idempotency together. Permission is checked server-side on every request from the live database, never trusted from token role claims.
 
+## Inventory routes
+
+| Method and route | Behavior |
+|---|---|
+| GET /inventory/balances, /inventory/movements, /inventory/movements/{id} | Current stock and immutable movement history |
+| POST /inventory/openings, /inventory/adjustments | Opening, receipt, issue, correction, damage and linked return posting |
+| GET/POST /inventory/reservations, POST /inventory/reservations/{id}/release | Hold stock and release the outstanding quantity |
+| GET/POST /inventory/transfers, POST /inventory/transfers/{id}/post | Save and atomically post a warehouse transfer |
+| GET/POST /inventory/counts, POST /inventory/counts/{id}/finalize | Capture a count cutoff and post its variance |
+| POST /inventory/transactions/{id}/reverse | Append a reversal linked to the original transaction |
+| GET/POST /batches, GET/PATCH /batches/{id} | Manage purchased batches and allocation status |
+| GET /inventory/valuation, /inventory/reconciliation | Historical value and current stock-to-journal reconciliation |
+| GET /inventory/alerts, PUT /inventory/alert-rules | Check current reorder status and history, configure thresholds |
+| GET/PUT /inventory/policy, POST /accounts | Configure allocation and inventory account mappings |
+
+Routes are prefixed by `/api/v1`. Ledger and document writes require an `Idempotency-Key`. See [inventory rules](inventory-rules.md) and the [OpenAPI contract](openapi.json).
+
 ## Planned module resources
 
 Each row requires its module `:read` for reads; write commands require `:create`, `:update`, `:approve`, `:post`, `:reverse`, or `:export` as applicable. Possessing a grant does not imply implementation. No business POST in this table exists yet.
@@ -51,8 +68,8 @@ Each row requires its module `:read` for reads; write commands require `:create`
 | customers, suppliers, vendors | /customers, /suppliers, /vendors, /partners | role views over shared partner identity |
 | employees | /employees | optional user link; employee permissions |
 | raw_materials | /raw-materials | product-kind view, no duplicate stock master |
-| inventory | /inventory/balances, /inventory/movements, /inventory/reservations, /inventory/transfers | read movements; reserve/release; transfer dispatch/receive; no direct balance PATCH |
-| batches | /batches, /lots, /serials, /batches/{id}/genealogy | read traceability; lot registration and status events |
+| inventory | Transfer dispatch/receive | Future in-transit workflow |
+| batches | /lots, /serials, /batches/{id}/genealogy | Extended traceability |
 | purchases | /purchase-orders, /goods-receipts, /supplier-invoices | approve/receive/post/reverse; stock and journal atomic |
 | sales | /sales-orders, /shipments, /sales-invoices | approve/fulfill/post/reverse; stock and journal atomic |
 | pos | /pos/sessions, /pos/sales, /pos/tenders | open/close session; sale posting includes tender |

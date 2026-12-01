@@ -72,6 +72,8 @@ def provision(connection, role, password, schema="public"):
             "journal_entry_lines",
             "audit_logs",
             "master_changes",
+            "inventory_transactions",
+            "inventory_movements",
             "idempotency_records",
         ):
             cursor.execute(
