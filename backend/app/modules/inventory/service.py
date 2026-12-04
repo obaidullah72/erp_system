@@ -98,7 +98,7 @@ class InventoryService:
             business_id=self.business_id, operation=operation, key=key,
             request_hash=digest, result_id=row.id,
         ))
-        self.audit(operation.removeprefix("inventory."), row.id)
+        audit(self.db, self.business_id, self.actor_id, operation, row.id, self.request_id)
         self.db.flush()
         return row
 
@@ -230,13 +230,15 @@ class InventoryService:
             lines.append(self.movement(event, row, item.unit_id, -original, -take, -self.issue_cost(row, take)))
         return lines
 
-    def finish(self, event, lines):
+    def finish(self, event, lines, *, offset_account_id=None):
         value = money(sum((line.value for line in lines), ZERO))
         if value:
             policy = self.policy
             if policy is None:
                 invalid("Configure inventory account mappings before posting")
-            offset = policy.opening_account_id if event.kind == "opening" else policy.adjustment_account_id
+            offset = offset_account_id or (
+                policy.opening_account_id if event.kind == "opening" else policy.adjustment_account_id
+            )
             if event.reverses_id:
                 original = self.record(m.InventoryTransaction, event.reverses_id)
                 original_lines = list(self.db.scalars(select(JournalEntryLine).where(
@@ -512,6 +514,8 @@ class InventoryService:
 
     def reverse(self, record_id, payload):
         original = self.record(m.InventoryTransaction, record_id)
+        if original.kind == "purchase_receipt":
+            invalid("Reverse a purchase receipt through its source purchase workflow")
         if original.reverses_id:
             invalid("A reversal cannot itself be reversed")
         reversal = aliased(m.InventoryTransaction)

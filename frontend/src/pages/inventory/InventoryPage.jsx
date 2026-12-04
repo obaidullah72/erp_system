@@ -8,6 +8,7 @@ import Button from '../../components/ui/Button'
 import StatePanel from '../../components/ui/StatePanel'
 import InventoryForm, { InventoryField } from './InventoryForm'
 import { forms, inventoryDefinitions } from './definitions'
+import { purchaseActions, purchaseDefinitions, purchasePolicyForm } from '../purchases/definitions'
 import { label } from '../../workspaces/catalog'
 
 const fieldLabels = {
@@ -25,6 +26,7 @@ function columnLabel(key) {
 
 function display(row, key) {
   const value = key.split('.').reduce((data, field) => data?.[field], row)
+  if (key === 'posted') return value ? 'Posted' : 'Draft'
   if (key === 'transaction_id') return value ? 'Posted' : 'Draft'
   if (value == null || value === '') return '—'
   if (key === 'unit_id') return row.unit_name || value
@@ -69,6 +71,7 @@ export function InventoryList({ resource }) {
   }))
   const [showForm, setShowForm] = useState(false)
   const [notice, setNotice] = useState('')
+  const [showPurchasePolicy, setShowPurchasePolicy] = useState(false)
   const [alertHistory, setAlertHistory] = useState(false)
   const canRead = can(resource.readPermission)
   const result = useInventoryRequest(definition.endpoint, params, canRead)
@@ -84,13 +87,15 @@ export function InventoryList({ resource }) {
   }
 
   return <>
-    <PageHeading title={resource.title} back="/workspace/inventory">
+    <PageHeading title={resource.title} back={purchaseDefinitions[resource.id] ? '/workspace/purchases' : '/workspace/inventory'}>
+      {resource.id === 'purchase-orders' && can('settings:update') && can('accounting:post') && <Button variant="secondary" onClick={() => setShowPurchasePolicy(!showPurchasePolicy)}>Purchase account mappings</Button>}
       {resource.id === 'stock' && can('settings:update') && can('accounting:post') && <Link className="erp-panel px-4 py-2 text-sm" to="/inventory-policy">Inventory policy</Link>}
       {definition.form && can(definition.form.permission) && <Button onClick={() => setShowForm(!showForm)}>{definition.form.action}</Button>}
     </PageHeading>
     {!canRead ? <StatePanel state="denied" /> : <>
       {resource.id === 'inventory-reconciliation' && <ReconciliationSummary />}
       {notice && <p className="mb-4 text-sm text-teal-700 dark:text-teal-300" role="status">{notice}</p>}
+      {showPurchasePolicy && <PurchasePolicyForm onDone={() => setShowPurchasePolicy(false)} />}
       {showForm && <InventoryForm form={definition.form} onCancel={() => setShowForm(false)} onSaved={(data) => {
         const journal = data.journal_id ? `Saved. Journal reference ${data.journal_id}.` : 'Inventory record saved.'
         setNotice(data.value == null ? journal : `${journal} Inventory value change ${data.currency} ${data.value}.`)
@@ -131,7 +136,7 @@ function detailAction(resource, row, can) {
   if (resource.id === 'physical-counts' && !row.transaction_id && can('inventory:post') && can('inventory:approve')) {
     return { ...forms.postDate, action: 'Finalize count', path: `/inventory/counts/${row.id}/finalize` }
   }
-  if (row.transaction && !row.transaction.reverses_id && can('inventory:reverse')) {
+  if (row.transaction && row.transaction.kind !== 'purchase_receipt' && !row.transaction.reverses_id && can('inventory:reverse')) {
     return { ...forms.reversal, path: `/inventory/transactions/${row.transaction.id}/reverse` }
   }
 }
@@ -140,24 +145,32 @@ export function InventoryDetail({ resource }) {
   const { id } = useParams()
   const definition = inventoryDefinitions[resource.id]
   const { can } = useAuth()
-  const [showForm, setShowForm] = useState(false)
+  const [destination, setDestination] = useState(null)
+  const [selectedAction, setSelectedAction] = useState('')
   const [notice, setNotice] = useState('')
   const canRead = can(resource.readPermission)
   const result = useInventoryRequest(`${definition.endpoint}/${id}`, undefined, canRead)
   if (!canRead) return <StatePanel state="denied" />
   if (result.status !== 'ready') return <StatePanel state={result.status} onRetry={result.retry}>{result.error?.userMessage}</StatePanel>
   const row = result.data
-  const action = detailAction(resource, row, can)
+  const inventoryAction = detailAction(resource, row, can)
+  const actions = inventoryAction ? [inventoryAction] : purchaseActions(resource, row, can)
+  const action = actions.find((entry) => entry.action === selectedAction)
   const lines = row.lines || row.allocations
   return <>
     <Link className="mb-4 inline-block text-sm text-teal-700 dark:text-teal-300" to={resource.path}>Back to {resource.title.toLowerCase()}</Link>
     <PageHeading title={row.code || row.reference || row.transaction?.reference || resource.title}>
-      {action && <Button onClick={() => setShowForm(!showForm)}>{action.action}</Button>}
+      {actions.map((entry) => <Button key={entry.action} onClick={() => setSelectedAction(selectedAction === entry.action ? '' : entry.action)}>{entry.action}</Button>)}
     </PageHeading>
-    {notice && <p className="mb-4 text-sm" role="status">{notice}</p>}
-    {showForm && action && <InventoryForm form={action} onCancel={() => setShowForm(false)} onSaved={() => {
-      setNotice('Inventory action completed.')
-      setShowForm(false)
+    {notice && <p className="mb-4 text-sm" role="status">{notice}
+      {destination && <> <Link className="text-teal-700 dark:text-teal-300" to={destination.path}>{destination.label}</Link></>}
+    </p>}
+    {action && <InventoryForm key={action.action} form={action} initial={action.initial} onCancel={() => setSelectedAction('')} onSaved={(data) => {
+      setNotice(data.reference ? `${data.reference} saved.` : 'Action completed.')
+      if (action.path === '/purchases/receipts') setDestination({ path: `/goods-receipts/${data.id}`, label: 'View receipt' })
+      else if (action.path === '/purchases/invoices') setDestination({ path: `/supplier-invoices/${data.id}`, label: 'View supplier invoice' })
+      else setDestination(null)
+      setSelectedAction('')
       result.retry()
     }} />}
     <dl className="erp-panel mb-6 grid gap-4 p-5 sm:grid-cols-2">
@@ -173,11 +186,17 @@ export function InventoryDetail({ resource }) {
     {!!lines?.length && <section className="erp-panel space-y-4 p-5"><h2 className="font-semibold">Lines</h2>
       {lines.map((line, index) => <dl key={index} className="grid gap-3 border-t border-slate-500/25 pt-3 sm:grid-cols-2">
         {Object.keys(line).filter((key) => !key.endsWith('_name') && key !== 'batch_code').map((key) => <div key={key}><dt className="text-sm text-slate-500">
-          {resource.id === 'warehouse-transfers' && key === 'quantity' ? 'Entered quantity' : columnLabel(key)}</dt>
+          {['warehouse-transfers', 'purchase-orders'].includes(resource.id) && key === 'quantity' ? 'Entered quantity' : columnLabel(key)}</dt>
           <dd className="break-all text-sm">{display(line, key)}</dd></div>)}
       </dl>)}
     </section>}
   </>
+}
+
+function PurchasePolicyForm({ onDone }) {
+  const result = useInventoryRequest('/purchases/policy', undefined, true)
+  if (result.status !== 'ready') return <StatePanel state={result.status} onRetry={result.retry}>{result.error?.userMessage}</StatePanel>
+  return <InventoryForm form={purchasePolicyForm} initial={result.data} onCancel={onDone} onSaved={onDone} />
 }
 
 function ReconciliationSummary() {

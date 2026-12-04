@@ -1,3 +1,5 @@
+import { purchaseDefinitions } from '../purchases/definitions'
+
 const field = (name, label, type = 'text', options) => ({ name, label, type, options })
 export const product = field('product_id', 'Product', 'reference', '/products')
 export const warehouse = field('warehouse_id', 'Warehouse', 'reference', '/warehouses')
@@ -25,6 +27,7 @@ const from = field('from_date', 'Start date', 'date')
 const through = field('through_date', 'End date', 'date')
 
 export const inventoryDefinitions = {
+  ...purchaseDefinitions,
   stock: { endpoint: '/inventory/balances', columns: balanceColumns, filters },
   'stock-movements': { endpoint: '/inventory/movements', columns: movementColumns, filters: [...filters, from, through], detail: true },
   'opening-stock': {

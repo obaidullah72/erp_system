@@ -11,17 +11,19 @@ export function InventoryField({ field, value, change, suffix = '', productId, e
     return <ReferenceSelect key={productId} field={{ ...field, name: field.name + suffix, endpoint: field.options, required: !field.optional }}
       value={value} onChange={change} productId={productId} eligibleOnly={eligibleOnly} />
   }
-  return <label className="block text-sm font-medium" htmlFor={id}>
-    {field.label}{field.optional ? '' : ' *'}
+  return <div>
+    <label className="block text-sm font-medium" htmlFor={id}>{field.label}{field.optional ? '' : ' *'}</label>
     {field.type === 'select'
       ? <select id={id} className="erp-input mt-1.5" required={!field.optional} value={value || ''} onChange={(event) => change(event.target.value)}>
         <option value="">Choose an option</option>
-        {field.options.map((option) => <option key={option} value={option}>{label(option)}</option>)}
+        {field.options.map((option) => typeof option === 'string'
+          ? <option key={option} value={option}>{label(option)}</option>
+          : <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>
       : <input id={id} className="erp-input mt-1.5" required={!field.optional} value={value || ''}
         type={field.type === 'date' ? 'date' : 'text'} inputMode={field.type === 'decimal' ? 'decimal' : undefined}
         onChange={(event) => change(event.target.value)} />}
-  </label>
+  </div>
 }
 
 function errorMessage(error) {
@@ -40,21 +42,21 @@ function pick(fields, values) {
 
 function updateField(values, name, value) {
   const next = { ...values, [name]: value }
-  if (name === 'product_id' || name === 'kind') next.batch_id = ''
+  if (['product_id', 'kind', 'order_line_id'].includes(name)) next.batch_id = ''
   if (['product_id', 'warehouse_id', 'kind'].includes(name)) next.reservation_id = ''
   return next
 }
 
 export default function InventoryForm({ form, initial, onSaved, onCancel }) {
   const [values, setValues] = useState({ ...form.defaults, ...initial })
-  const [lines, setLines] = useState([{ key: 0 }])
-  const lineId = useRef(0)
+  const [lines, setLines] = useState(() => form.initialLines?.map((line, key) => ({ ...line, key })) || [{ key: 0 }])
+  const lineId = useRef(lines.length - 1)
   const request = useRef({})
   const [confirmed, setConfirmed] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const fields = form.path === '/inventory/adjustments' ? [...form.fields, ...(issueFields[values.kind] || [])] : form.fields
-  const requiresConfirmation = /^(Post|Finalize|Reverse|Release)/.test(form.action)
+  const requiresConfirmation = /^(Post|Finalize|Reverse|Release|Approve)/.test(form.action)
   const eligibleOnly = ['/inventory/transfers', '/inventory/reservations'].includes(form.path) || values.kind === 'stock_out'
 
   function changeField(name, value, lineKey) {
@@ -102,7 +104,7 @@ export default function InventoryForm({ form, initial, onSaved, onCancel }) {
         <legend className="px-1 text-sm font-medium">Line {index + 1}</legend>
         <div className="grid gap-4 md:grid-cols-2">
           {form.lines.map((field) => <InventoryField key={field.name} suffix={`-${line.key}`} field={field}
-            value={line[field.name]} productId={field.name === 'batch_id' ? line.product_id : undefined}
+            value={line[field.name]} productId={field.name === 'batch_id' ? line.product_id || form.lineProducts?.[line.order_line_id] : undefined}
             eligibleOnly={field.name === 'batch_id' && eligibleOnly}
             change={(value) => changeField(field.name, value, line.key)} />)}
         </div>

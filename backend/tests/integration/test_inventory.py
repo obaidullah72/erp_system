@@ -2,7 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from uuid import uuid4
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 
 from app.db.model_registry import JournalEntry, JournalEntryLine
 from app.modules.inventory.models import InventoryMovement
@@ -92,14 +92,16 @@ def test_posting_valuation_counts_retries_and_reversal(logged_in, seeded):
     assert reconciliation["balance_differences"] == reconciliation["journal_differences"] == 0
     assert Decimal(reconciliation["value_difference"]) == 0
 
-    # Simulate two individually incorrect, balanced journals with equal and opposite asset differences.
+    # Inject historical corruption only in the throwaway test schema.
     with sessions.begin() as db:
+        db.execute(text("ALTER TABLE journal_entry_lines DISABLE TRIGGER immutable_record"))
         db.execute(update(JournalEntryLine).where(JournalEntryLine.entry_id.in_([
             opened["journal_id"], issue["journal_id"],
         ]), JournalEntryLine.debit > 0).values(debit=JournalEntryLine.debit + 1))
         db.execute(update(JournalEntryLine).where(JournalEntryLine.entry_id.in_([
             opened["journal_id"], issue["journal_id"],
         ]), JournalEntryLine.credit > 0).values(credit=JournalEntryLine.credit + 1))
+        db.execute(text("ALTER TABLE journal_entry_lines ENABLE TRIGGER immutable_record"))
     reconciliation = get(c, "/inventory/reconciliation")
     assert Decimal(reconciliation["value_difference"]) == 0
     assert reconciliation["journal_differences"] == 2
