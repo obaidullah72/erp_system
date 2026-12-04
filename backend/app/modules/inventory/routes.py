@@ -80,6 +80,13 @@ def movement_view(inv, row, event):
     return named(inv, {**view(row), "transaction": view(event)})
 
 
+def posted_event(inv, event):
+    value = inv.db.scalar(select(func.coalesce(func.sum(m.InventoryMovement.value), 0)).where(
+        m.InventoryMovement.business_id == inv.business_id, m.InventoryMovement.transaction_id == event.id,
+    ))
+    return {**view(event), "value": wire(value), "currency": inv.settings.currency}
+
+
 def scoped(inv, model, filters, statement=None):
     query = statement if statement is not None else select(model)
     clauses = [model.business_id == inv.business_id]
@@ -171,12 +178,14 @@ def valuation(inv: Inventory, filters: Filters, as_of: date | None = None,
 
 @router.post("/openings", status_code=201, dependencies=[Post])
 def opening(payload: s.Opening, inv: Inventory, key: Key):
-    return view(inv.execute("inventory.opening", key, payload, m.InventoryTransaction, lambda: inv.opening(payload)))
+    event = inv.execute("inventory.opening", key, payload, m.InventoryTransaction, lambda: inv.opening(payload))
+    return posted_event(inv, event)
 
 
 @router.post("/adjustments", status_code=201, dependencies=[Post])
 def adjustment(payload: s.Adjustment, inv: Inventory, key: Key):
-    return view(inv.execute("inventory.adjustment", key, payload, m.InventoryTransaction, lambda: inv.adjust(payload)))
+    event = inv.execute("inventory.adjustment", key, payload, m.InventoryTransaction, lambda: inv.adjust(payload))
+    return posted_event(inv, event)
 
 
 @router.post("/transactions/{record_id}/reverse", dependencies=[Depends(require("inventory:reverse"))])
@@ -218,7 +227,9 @@ def transfers(inv: Inventory, filters: Filters):
 
 @router.get("/transfers/{record_id}", dependencies=[Read])
 def transfer(inv: Inventory, record_id: UUID):
-    return named(inv, view(inv.record(m.StockTransfer, record_id)))
+    data = named(inv, view(inv.record(m.StockTransfer, record_id)))
+    data["lines"] = [named(inv, line) for line in data["lines"]]
+    return data
 
 
 @router.post("/transfers", status_code=201, dependencies=[Create])
@@ -239,7 +250,9 @@ def counts(inv: Inventory, filters: Filters):
 
 @router.get("/counts/{record_id}", dependencies=[Read])
 def count(inv: Inventory, record_id: UUID):
-    return named(inv, view(inv.record(m.StockCount, record_id)))
+    data = named(inv, view(inv.record(m.StockCount, record_id)))
+    data["lines"] = [named(inv, line) for line in data["lines"]]
+    return data
 
 
 @router.post("/counts", status_code=201, dependencies=[Create])

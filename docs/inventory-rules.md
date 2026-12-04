@@ -23,4 +23,4 @@ Stock commands, catalog mutations, and the accounting kernel take the business s
 
 Low-stock visibility uses usable quantities, each product's minimum stock, and optional warehouse-specific thresholds. One active alert per stock location is retained until recovery. Committed alert records are available through alert history. The Celery beat task scans for expiry-driven transitions every five minutes. Run a single scheduler with the existing worker. API reads also evaluate expiry directly.
 
-Use [OpenAPI](openapi.json) for the route and request contracts and `GET /api/v1/inventory/reconciliation` to compare current balances to the ledger and inventory asset postings.
+Use [OpenAPI](openapi.json) for the route and request contracts. `GET /api/v1/inventory/reconciliation` compares current balances with the movement ledger and reports both the total value difference and the number of stock transactions whose movement value differs from their linked inventory asset posting. The transaction count exposes discrepancies that cancel out in the overall total.

@@ -2,7 +2,7 @@ from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 from uuid import uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 
 from app.db.model_registry import JournalEntry, JournalEntryLine
 from app.modules.inventory.models import InventoryMovement
@@ -60,6 +60,7 @@ def test_posting_valuation_counts_retries_and_reversal(logged_in, seeded):
     opened = post(c, "/inventory/openings", opening, key="open")
     assert post(c, "/inventory/openings", opening, key="open") == opened
     assert opened["journal_id"]
+    assert Decimal(opened["value"]) == 350
 
     counted = post(c, "/inventory/counts", document("COUNT", warehouse_id=first, lines=[
         {"product_id": product, "counted": "98"},
@@ -67,6 +68,7 @@ def test_posting_valuation_counts_retries_and_reversal(logged_in, seeded):
     assert counted["lines"][0]["expected_at_cutoff"] == "100.000000"
     issue = post(c, "/inventory/adjustments", document("ISSUE", **item(product, unit, first, "10"), kind="stock_out"))
     assert issue["journal_id"]
+    assert Decimal(issue["value"]) == -35
 
     value = get(c, "/inventory/valuation", as_of=DAY, from_date=DAY)
     assert Decimal(value["items"][0]["closing_quantity"]) == 90
@@ -85,6 +87,22 @@ def test_posting_valuation_counts_retries_and_reversal(logged_in, seeded):
         assert db.scalar(select(func.count(JournalEntry.id)).where(JournalEntry.business_id == business)) == 4
         assert db.scalar(select(func.count(JournalEntryLine.id)).where(JournalEntryLine.business_id == business)) == 8
         assert db.scalar(select(func.sum(InventoryMovement.quantity)).where(InventoryMovement.business_id == business)) == 98
+
+    reconciliation = get(c, "/inventory/reconciliation")
+    assert reconciliation["balance_differences"] == reconciliation["journal_differences"] == 0
+    assert Decimal(reconciliation["value_difference"]) == 0
+
+    # Simulate two individually incorrect, balanced journals with equal and opposite asset differences.
+    with sessions.begin() as db:
+        db.execute(update(JournalEntryLine).where(JournalEntryLine.entry_id.in_([
+            opened["journal_id"], issue["journal_id"],
+        ]), JournalEntryLine.debit > 0).values(debit=JournalEntryLine.debit + 1))
+        db.execute(update(JournalEntryLine).where(JournalEntryLine.entry_id.in_([
+            opened["journal_id"], issue["journal_id"],
+        ]), JournalEntryLine.credit > 0).values(credit=JournalEntryLine.credit + 1))
+    reconciliation = get(c, "/inventory/reconciliation")
+    assert Decimal(reconciliation["value_difference"]) == 0
+    assert reconciliation["journal_differences"] == 2
 
 
 def test_transfer_rollback_and_parallel_issues(logged_in):

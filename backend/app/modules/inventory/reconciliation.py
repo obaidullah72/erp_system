@@ -33,18 +33,39 @@ def reconcile(db, business_id, policy):
     )
     stock_value = select(func.coalesce(func.sum(ledger.c.value), 0)).scalar_subquery()
     journal_value = literal(None)
+    journal_differences = literal(None)
     if policy:
-        journal_value = (
-            select(func.coalesce(func.sum(JournalEntryLine.debit - JournalEntryLine.credit), 0))
-            .select_from(JournalEntryLine)
-            .join(InventoryTransaction, InventoryTransaction.journal_id == JournalEntryLine.entry_id)
-            .where(InventoryTransaction.business_id == business_id,
-                   JournalEntryLine.business_id == business_id,
-                   JournalEntryLine.account_id == policy.asset_account_id)
-            .scalar_subquery()
+        event = InventoryTransaction
+        movement = InventoryMovement
+        journal_line = JournalEntryLine
+        stock_by_event = (
+            select(movement.transaction_id, func.sum(movement.value).label("value"))
+            .where(movement.business_id == business_id)
+            .group_by(movement.transaction_id)
+            .subquery()
         )
-    changes, stock_total, journal_total = db.execute(select(differences, stock_value, journal_value)).one()
+        asset_by_journal = (
+            select(journal_line.entry_id, func.sum(journal_line.debit - journal_line.credit).label("value"))
+            .where(journal_line.business_id == business_id, journal_line.account_id == policy.asset_account_id)
+            .group_by(journal_line.entry_id)
+            .subquery()
+        )
+        event_values = (
+            select(func.coalesce(stock_by_event.c.value, 0).label("stock"),
+                   func.coalesce(asset_by_journal.c.value, 0).label("asset"))
+            .select_from(event)
+            .outerjoin(stock_by_event, stock_by_event.c.transaction_id == event.id)
+            .outerjoin(asset_by_journal, asset_by_journal.c.entry_id == event.journal_id)
+            .where(event.business_id == business_id)
+            .subquery()
+        )
+        journal_value = select(func.coalesce(func.sum(event_values.c.asset), 0)).scalar_subquery()
+        journal_differences = select(func.count()).where(event_values.c.stock != event_values.c.asset).scalar_subquery()
+    changes, stock_total, journal_total, mismatches = db.execute(
+        select(differences, stock_value, journal_value, journal_differences)
+    ).one()
     return {
         "balance_differences": changes, "stock_value": stock_total, "journal_value": journal_total,
         "value_difference": stock_total - journal_total if journal_total is not None else None,
+        "journal_differences": mismatches,
     }

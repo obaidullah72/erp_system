@@ -2,18 +2,18 @@ import { useCallback, useState } from 'react'
 import { api } from '../../lib/axios'
 import { useResource } from '../../hooks/useResource'
 
-export default function ReferenceSelect({ field, value, onChange, disabled = false, error }) {
+export default function ReferenceSelect({ field, value, onChange, disabled = false, error, productId, eligibleOnly }) {
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const load = useCallback(async (signal) => {
-    const { data } = await api.get(field.endpoint, { params: { q: query, page, page_size: 25 }, signal })
+    const { data } = await api.get(field.endpoint, { params: { q: query, page, page_size: 25, product_id: productId }, signal })
     // Retain a selected value even when it is outside this search page.
     let selected = data.items.find((row) => row.id === value)
     if (value && !selected && !['/parties', '/account-options'].includes(field.endpoint)) {
       selected = (await api.get(`${field.endpoint}/${value}`, { signal })).data
     }
     return { ...data, items: selected && !data.items.some((row) => row.id === selected.id) ? [selected, ...data.items] : data.items }
-  }, [field.endpoint, query, page, value])
+  }, [field.endpoint, query, page, value, productId])
   const result = useResource(load, !disabled || !!value)
   const id = `ref-${field.name}`
   return <div>
@@ -22,7 +22,8 @@ export default function ReferenceSelect({ field, value, onChange, disabled = fal
     <select id={id} className="erp-input" value={value || ''} onChange={(event) => onChange(event.target.value)} disabled={disabled || result.status === 'loading'} aria-invalid={!!error}>
       <option value="">{result.status === 'loading' ? 'Loading…' : 'Choose a record'}</option>
       {value && !result.data?.items.some((row) => row.id === value) && <option value={value}>Selected record</option>}
-      {(result.data?.items || []).map((row) => <option key={row.id} value={row.id}>{row.name || row.sku || row.code || row.id}{row.active === false ? ' (inactive)' : ''}{row.effective_status && row.effective_status !== 'eligible' ? ` (${row.effective_status})` : ''}</option>)}
+      {(result.data?.items || []).map((row) => <option key={row.id} value={row.id}
+        disabled={eligibleOnly && row.effective_status !== 'eligible'}>{row.name || row.sku || row.code || row.reference || row.id}{row.active === false ? ' (inactive)' : ''}{row.effective_status && row.effective_status !== 'eligible' ? ` (${row.effective_status})` : ''}</option>)}
     </select>
     {result.status === 'error' && <p role="alert" className="mt-1 text-sm text-red-600">{result.error.userMessage || 'Unable to load choices.'} <button type="button" onClick={result.retry}>Retry</button></p>}
     {result.data?.total > 25 && !disabled && <div className="mt-1 flex gap-4 text-xs"><button type="button" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous choices</button><span>Page {page}</span><button type="button" disabled={page * 25 >= result.data.total} onClick={() => setPage(page + 1)}>More choices</button></div>}

@@ -5,11 +5,11 @@ import { label } from '../../workspaces/catalog'
 import ReferenceSelect from '../master/ReferenceSelect'
 import { issueFields } from './definitions'
 
-export function InventoryField({ field, value, change, suffix = '' }) {
+export function InventoryField({ field, value, change, suffix = '', productId, eligibleOnly }) {
   const id = `inventory-${field.name}${suffix}`
   if (field.type === 'reference') {
-    return <ReferenceSelect field={{ ...field, name: field.name + suffix, endpoint: field.options, required: !field.optional }}
-      value={value} onChange={change} />
+    return <ReferenceSelect key={productId} field={{ ...field, name: field.name + suffix, endpoint: field.options, required: !field.optional }}
+      value={value} onChange={change} productId={productId} eligibleOnly={eligibleOnly} />
   }
   return <label className="block text-sm font-medium" htmlFor={id}>
     {field.label}{field.optional ? '' : ' *'}
@@ -38,6 +38,13 @@ function pick(fields, values) {
     .map(({ name }) => [name, values[name]]))
 }
 
+function updateField(values, name, value) {
+  const next = { ...values, [name]: value }
+  if (name === 'product_id' || name === 'kind') next.batch_id = ''
+  if (['product_id', 'warehouse_id', 'kind'].includes(name)) next.reservation_id = ''
+  return next
+}
+
 export default function InventoryForm({ form, initial, onSaved, onCancel }) {
   const [values, setValues] = useState({ ...form.defaults, ...initial })
   const [lines, setLines] = useState([{ key: 0 }])
@@ -48,6 +55,13 @@ export default function InventoryForm({ form, initial, onSaved, onCancel }) {
   const [error, setError] = useState('')
   const fields = form.path === '/inventory/adjustments' ? [...form.fields, ...(issueFields[values.kind] || [])] : form.fields
   const requiresConfirmation = /^(Post|Finalize|Reverse|Release)/.test(form.action)
+  const eligibleOnly = ['/inventory/transfers', '/inventory/reservations'].includes(form.path) || values.kind === 'stock_out'
+
+  function changeField(name, value, lineKey) {
+    setConfirmed(false)
+    if (lineKey == null) setValues((previous) => updateField(previous, name, value))
+    else setLines((previous) => previous.map((line) => line.key === lineKey ? updateField(line, name, value) : line))
+  }
 
   async function submit(event) {
     event.preventDefault()
@@ -76,17 +90,21 @@ export default function InventoryForm({ form, initial, onSaved, onCancel }) {
 
   return <form className="erp-panel mb-6 space-y-4 p-5" onSubmit={submit}>
     <h2 className="font-semibold">{form.action}</h2>
+    {form.path === '/inventory/counts' && <p className="text-sm">Enter quantities counted at the time you save the session. The system captures expected stock at that cutoff and applies the variance when you finalize.</p>}
     <div className="grid gap-4 md:grid-cols-2">
       {fields.map((field) => <InventoryField key={field.name} field={field} value={values[field.name]}
-        change={(value) => setValues((previous) => ({ ...previous, [field.name]: value }))} />)}
+        productId={field.name === 'batch_id' ? values.product_id : undefined}
+        eligibleOnly={field.name === 'batch_id' && eligibleOnly}
+        change={(value) => changeField(field.name, value)} />)}
     </div>
     {form.lines && <div className="space-y-3">
       {lines.map((line, index) => <fieldset key={line.key} className="rounded border border-slate-500/30 p-3">
         <legend className="px-1 text-sm font-medium">Line {index + 1}</legend>
         <div className="grid gap-4 md:grid-cols-2">
           {form.lines.map((field) => <InventoryField key={field.name} suffix={`-${line.key}`} field={field}
-            value={line[field.name]} change={(value) => setLines((previous) => previous.map((entry) =>
-              entry.key === line.key ? { ...entry, [field.name]: value } : entry))} />)}
+            value={line[field.name]} productId={field.name === 'batch_id' ? line.product_id : undefined}
+            eligibleOnly={field.name === 'batch_id' && eligibleOnly}
+            change={(value) => changeField(field.name, value, line.key)} />)}
         </div>
         {lines.length > 1 && <Button className="mt-3" variant="secondary"
           onClick={() => setLines((previous) => previous.filter((entry) => entry.key !== line.key))}>Remove line {index + 1}</Button>}

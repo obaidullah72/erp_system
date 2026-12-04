@@ -15,6 +15,7 @@ const fieldLabels = {
   source_warehouse_id: 'Source warehouse', destination_warehouse_id: 'Destination warehouse',
   unit_id: 'Entered unit', original_quantity: 'Entered quantity', quantity: 'Base quantity',
   journal_id: 'Journal reference', transaction_id: 'Stock transaction', created_at: 'Recorded at',
+  value: 'Stock value', expected_at_cutoff: 'Expected at count cutoff',
 }
 
 function columnLabel(key) {
@@ -30,6 +31,7 @@ function display(row, key) {
   if (key.endsWith('product_id')) return <Link className="text-teal-700 dark:text-teal-300" to={`/products/${value}`}>{row.product_name || value}</Link>
   if (key.endsWith('warehouse_id')) return <Link className="text-teal-700 dark:text-teal-300" to={`/warehouses/${value}`}>{row[key.replace('id', 'name')] || value}</Link>
   if (key === 'batch_id') return <Link className="text-teal-700 dark:text-teal-300" to={`/batches/${value}`}>{row.batch_code || value}</Link>
+  if (key === 'batch_code' && row.batch_id) return display(row, 'batch_id')
   if (key === 'created_at') return new Date(value).toLocaleString()
   return String(value)
 }
@@ -90,7 +92,8 @@ export function InventoryList({ resource }) {
       {resource.id === 'inventory-reconciliation' && <ReconciliationSummary />}
       {notice && <p className="mb-4 text-sm text-teal-700 dark:text-teal-300" role="status">{notice}</p>}
       {showForm && <InventoryForm form={definition.form} onCancel={() => setShowForm(false)} onSaved={(data) => {
-        setNotice(data.journal_id ? `Saved. Journal reference ${data.journal_id}.` : 'Inventory record saved.')
+        const journal = data.journal_id ? `Saved. Journal reference ${data.journal_id}.` : 'Inventory record saved.'
+        setNotice(data.value == null ? journal : `${journal} Inventory value change ${data.currency} ${data.value}.`)
         setShowForm(false)
         result.retry()
       }} />}
@@ -169,7 +172,8 @@ export function InventoryDetail({ resource }) {
     </div>}
     {!!lines?.length && <section className="erp-panel space-y-4 p-5"><h2 className="font-semibold">Lines</h2>
       {lines.map((line, index) => <dl key={index} className="grid gap-3 border-t border-slate-500/25 pt-3 sm:grid-cols-2">
-        {Object.keys(line).map((key) => <div key={key}><dt className="text-sm text-slate-500">{columnLabel(key)}</dt>
+        {Object.keys(line).filter((key) => !key.endsWith('_name') && key !== 'batch_code').map((key) => <div key={key}><dt className="text-sm text-slate-500">
+          {resource.id === 'warehouse-transfers' && key === 'quantity' ? 'Entered quantity' : columnLabel(key)}</dt>
           <dd className="break-all text-sm">{display(line, key)}</dd></div>)}
       </dl>)}
     </section>}
@@ -186,6 +190,7 @@ function ReconciliationSummary() {
       ['Posted inventory value', data.journal_value == null ? 'Configure inventory accounts' : `${data.currency} ${data.journal_value}`],
       ['Value difference', data.value_difference ?? '—'],
       ['Stock records with differences', data.balance_differences],
+      ['Transactions with journal differences', data.journal_differences ?? '—'],
     ].map(([title, value]) => <div key={title}><dt className="text-sm text-slate-500">{title}</dt><dd className="mt-1 font-medium">{value}</dd></div>)}
   </dl>
 }
