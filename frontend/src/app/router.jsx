@@ -1,3 +1,4 @@
+import PosPage from '../pages/sales/PosPage'
 import MasterListPage from '../pages/master/MasterListPage'
 import MasterDetailPage from '../pages/master/MasterDetailPage'
 import MasterEditorPage from '../pages/master/MasterEditorPage'
@@ -20,7 +21,7 @@ import AdminEditorPage from '../pages/admin/AdminEditorPage'
 import SettingsPage from '../pages/admin/SettingsPage'
 import WorkspaceLoadingScreen from '../components/ui/WorkspaceLoadingScreen'
 import { resources, groups, groupSlug } from '../workspaces/catalog'
-const resourceRoutes=resources.flatMap((resource)=>resource.id==='business-settings'?[{path:resource.path,element:<SettingsPage/>}]:resource.inventory?[
+const resourceRoutes=resources.flatMap((resource)=>resource.id==='pos'?[{path:resource.path,element:<PosPage/>}]:resource.id==='business-settings'?[{path:resource.path,element:<SettingsPage/>}]:resource.inventory?[
   {path:resource.path,element:<InventoryList key={resource.id} resource={resource}/>},
   ...(inventoryDefinitions[resource.id].detail?[{path:resource.path+'/:id',element:<InventoryDetail key={resource.id} resource={resource}/>}]:[]),
 ]:[

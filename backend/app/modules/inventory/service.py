@@ -230,7 +230,7 @@ class InventoryService:
             lines.append(self.movement(event, row, item.unit_id, -original, -take, -self.issue_cost(row, take)))
         return lines
 
-    def finish(self, event, lines, *, offset_account_id=None):
+    def finish(self, event, lines, *, offset_account_id=None, permission='accounting:post'):
         value = money(sum((line.value for line in lines), ZERO))
         if value:
             policy = self.policy
@@ -263,7 +263,7 @@ class InventoryService:
                 business_id=self.business_id, actor_id=self.actor_id, source_type="inventory",
                 source_id=str(event.id), event=event.kind, accounting_date=event.accounting_date,
                 currency=self.settings.currency, lines=journal_lines,
-            ), mappings, str(event.id), request_id=self.request_id)
+            ), mappings, str(event.id), request_id=self.request_id, permission=permission)
         self.db.add(event)
         self.db.flush()
         for product_id, warehouse_id in {(line.product_id, line.warehouse_id) for line in lines}:
@@ -514,8 +514,8 @@ class InventoryService:
 
     def reverse(self, record_id, payload):
         original = self.record(m.InventoryTransaction, record_id)
-        if original.kind == "purchase_receipt":
-            invalid("Reverse a purchase receipt through its source purchase workflow")
+        if original.kind in {"purchase_receipt", "purchase_return", "sale_issue", "sale_return"}:
+            invalid("Reverse this movement through its source document workflow")
         if original.reverses_id:
             invalid("A reversal cannot itself be reversed")
         reversal = aliased(m.InventoryTransaction)

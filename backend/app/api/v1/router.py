@@ -21,6 +21,8 @@ from app.modules.opening_balances.routes import router as opening_balances_route
 from app.modules.purchases.routes import router as purchase_router, supplier_router as supplier_transactions_router
 from app.modules.inventory.routes import router as inventory_router, batch_router, account_router
 
+from app.modules.sales.routes import router as sales_router, payments, customers as customer_transactions
+
 router = APIRouter(prefix="/api/v1")
-for module in (health_router, auth_router, users_router, roles_router, settings_router, settings_alias_router, dashboard_router, master_router, products_router, categories_router, brands_router, manufacturers_router, units_router, warehouses_router, customers_router, suppliers_router, vendors_router, product_unit_conversions_router, opening_balances_router, inventory_router, batch_router, account_router, purchase_router, supplier_transactions_router):
+for module in (health_router, auth_router, users_router, roles_router, settings_router, settings_alias_router, dashboard_router, master_router, products_router, categories_router, brands_router, manufacturers_router, units_router, warehouses_router, customers_router, suppliers_router, vendors_router, product_unit_conversions_router, opening_balances_router, inventory_router, batch_router, account_router, purchase_router, supplier_transactions_router, sales_router, payments, customer_transactions):
     router.include_router(module)

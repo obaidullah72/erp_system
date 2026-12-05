@@ -40,8 +40,8 @@ const phases = [
   {
     title: 'Purchasing, sales & POS',
     status: 'inProgress',
-    delivered: 'Purchase orders and approval, partial receipts, receipt matching, and supplier invoice posting.',
-    remaining: 'Sales and POS, payments and settlements, returns, and purchase cost adjustments.',
+    delivered: 'Purchase orders, partial receiving and matching, supplier billing, sales and POS, printable invoices, settlements, and linked returns.',
+    remaining: 'Unapplied party credits, standalone credit and debit notes, and landed charges billed by a separate vendor.',
   },
   {
     title: 'Accounting',

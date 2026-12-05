@@ -28,6 +28,7 @@ function StoredImage({ path, alt }) {
 }
 
 function ProductDetails({ record, canEdit }) {
+  const { can } = useAuth()
   const base = `/products/${record.id}`
   const [file, setFile] = useState(null)
   const [pending, setPending] = useState(false)
@@ -66,6 +67,7 @@ function ProductDetails({ record, canEdit }) {
     </section>
     <section className="erp-panel p-5"><h2 className="font-semibold">Barcode & QR labels</h2><div className="erp-print my-4 flex flex-wrap gap-5"><StoredImage path={`${base}/barcode`} alt={`Barcode for ${record.sku}`} /><StoredImage path={`${base}/barcode?format=qr`} alt={`QR code for ${record.sku}`} /></div><Button variant="secondary" onClick={() => window.print()}>Print identifier labels</Button></section>
     <section className="erp-panel p-5"><h2 className="mb-3 font-semibold">Product history</h2><p className="mb-3 text-sm text-slate-500">Material changes are recorded here.</p>
+      {can('sales:read') && <Link className="mb-3 mr-4 inline-block text-sm text-teal-700 dark:text-teal-300" to={`/sales-invoices?product_id=${record.id}`}>View product sales</Link>}
       {result.data?.history.transactions_available && <Link className="mb-3 inline-block text-sm text-teal-700 dark:text-teal-300" to={`/stock-movements?product_id=${record.id}`}>View stock movements for this product</Link>}
       <ol className="space-y-4">{result.data?.history.items.map((entry) => <li key={entry.id} className="border-b border-slate-200 pb-3 dark:border-slate-700"><strong className="capitalize">{entry.action.replaceAll('_', ' ')}</strong><time className="ml-3 text-xs text-slate-500">{new Date(entry.created_at).toLocaleString()}</time><p className="mt-1 text-sm">Changed: {Object.keys(entry.changes).filter((key) => !['created_at', 'updated_at', 'created_by', 'updated_by', 'id', 'business_id'].includes(key)).join(', ')}</p></li>)}</ol>
       <div className="mt-4 flex items-center gap-3"><Button variant="secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous history</Button><span>Page {page}</span><Button variant="secondary" disabled={!result.data || page * 10 >= result.data.history.total} onClick={() => setPage(page + 1)}>Next history</Button></div>
@@ -116,6 +118,13 @@ export default function MasterDetailPage({ resource }) {
       {record.supplier_ids?.map((uid, index) => <ReferenceSelect key={uid} field={{ name: `supplier-detail-${index}`, label: `Supplier ${index + 1}`, endpoint: '/suppliers' }} value={uid} disabled />)}
     </div>
     {resource.id === 'products' && <ProductDetails record={record} canEdit={canEdit} />}
+    {resource.id === 'customers' && can('sales:read') && <Link className="mt-5 inline-block text-sm text-teal-700 dark:text-teal-300"
+      to={`/sales-invoices?customer_id=${id}`}>View customer invoices</Link>}
+    {resource.id === 'suppliers' && can('purchases:read') && <div className="mt-5 flex flex-wrap gap-4 text-sm text-teal-700 dark:text-teal-300">
+      <Link to={`/purchase-orders?supplier_id=${id}`}>View supplier orders</Link>
+      <Link to={`/goods-receipts?supplier_id=${id}`}>View supplier receipts</Link>
+      <Link to={`/supplier-invoices?supplier_id=${id}`}>View supplier invoices</Link>
+    </div>}
     {definition.role && <PartySummary id={id} />}
     {resource.id === 'opening-balances' && <p className="erp-panel mt-5 p-5">Status: pending draft. This amount is excluded from posted financial balances.</p>}
     <ConfirmDialog open={confirm} title="Archive record" onCancel={() => setConfirm(false)} onConfirm={() => mutate(true)} pending={pending} confirmLabel="Archive">This record will remain available in history. Referenced records may be protected from archival.</ConfirmDialog>

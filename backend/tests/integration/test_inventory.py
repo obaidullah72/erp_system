@@ -24,13 +24,13 @@ def get(client, route, **params):
     return response.json()
 
 
-def setup(client):
+def setup(client, *, fractional=False):
     def master(resource, **payload):
         response = client.post(API + "/" + resource, json=payload)
         assert response.status_code == 201, response.text
         return response.json()["id"]
 
-    unit = master("units", code="EA", name="Each")
+    unit = master("units", code="EA", name="Each", fractional=fractional, precision=int(fractional))
     product = master("products", sku="STOCK", name="Stock product", base_unit_id=unit, minimum_stock="9")
     first = master("warehouses", code="A", name="Main")
     second = master("warehouses", code="B", name="Secondary")

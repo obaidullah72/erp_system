@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import Button from '../../components/ui/Button'
+import { useResource } from '../../hooks/useResource'
 import { api } from '../../lib/axios'
 import { label } from '../../workspaces/catalog'
 import ReferenceSelect from '../master/ReferenceSelect'
@@ -26,6 +27,31 @@ export function InventoryField({ field, value, change, suffix = '', productId, e
   </div>
 }
 
+function SalesAvailability({ productId, warehouseId, priceType }) {
+  const load = useCallback(async (signal) => (await api.get('/sales/availability', {
+    params: { product_id: productId, warehouse_id: warehouseId }, signal,
+  })).data, [productId, warehouseId])
+  const { data, status, error } = useResource(load, Boolean(productId && warehouseId))
+  if (!productId || !warehouseId) return null
+  if (status === 'error') return <p className="mt-3 text-sm" role="status">{error.userMessage}</p>
+  if (status !== 'ready') return null
+  return <p className="mt-3 text-sm" role="status">
+    {data.available} base units available · {priceType === 'wholesale' ? 'Wholesale' : 'Retail'} price {data.currency}{' '}
+    {priceType === 'wholesale' ? data.wholesale_price : data.retail_price} per base unit
+  </p>
+}
+
+function CustomerCredit({ customerId }) {
+  const load = useCallback(async (signal) => (await api.get(`/sales/customer-credit/${customerId}`, { signal })).data, [customerId])
+  const { data, status } = useResource(load, Boolean(customerId))
+  if (!customerId || status !== 'ready') return null
+  return <p className="text-sm" role="status">
+    {Number(data.available) > 0
+      ? `Customer credit available: ${data.currency} ${data.available}`
+      : 'This customer has no available credit. Record full payment before posting.'}
+  </p>
+}
+
 function errorMessage(error) {
   const details = error.response?.data?.error?.details
   if (Array.isArray(details)) {
@@ -48,7 +74,7 @@ function updateField(values, name, value) {
 }
 
 export default function InventoryForm({ form, initial, onSaved, onCancel }) {
-  const [values, setValues] = useState({ ...form.defaults, ...initial })
+  const [values, setValues] = useState({ ...form.defaults, ...form.initial, ...initial })
   const [lines, setLines] = useState(() => form.initialLines?.map((line, key) => ({ ...line, key })) || [{ key: 0 }])
   const lineId = useRef(lines.length - 1)
   const request = useRef({})
@@ -57,7 +83,7 @@ export default function InventoryForm({ form, initial, onSaved, onCancel }) {
   const [error, setError] = useState('')
   const fields = form.path === '/inventory/adjustments' ? [...form.fields, ...(issueFields[values.kind] || [])] : form.fields
   const requiresConfirmation = /^(Post|Finalize|Reverse|Release|Approve)/.test(form.action)
-  const eligibleOnly = ['/inventory/transfers', '/inventory/reservations'].includes(form.path) || values.kind === 'stock_out'
+  const eligibleOnly = form.saleLines || ['/inventory/transfers', '/inventory/reservations'].includes(form.path) || values.kind === 'stock_out'
 
   function changeField(name, value, lineKey) {
     setConfirmed(false)
@@ -76,11 +102,12 @@ export default function InventoryForm({ form, initial, onSaved, onCancel }) {
     }
     const payload = { ...form.defaults, ...pick(fields, values) }
     if (form.lines) payload.lines = lines.map((line) => pick(form.lines, line))
-    const signature = JSON.stringify(payload)
+    const body = form.transform ? form.transform(payload) : payload
+    const signature = JSON.stringify(body)
     if (request.current.signature !== signature) request.current = { signature, key: window.crypto.randomUUID() }
     setPending(true)
     try {
-      const { data } = await api.request({ url: form.path, method: form.method || 'post', data: payload,
+      const { data } = await api.request({ url: form.path, method: form.method || 'post', data: body,
         headers: { 'Idempotency-Key': request.current.key } })
       onSaved(data)
     } catch (failure) {
@@ -99,6 +126,7 @@ export default function InventoryForm({ form, initial, onSaved, onCancel }) {
         eligibleOnly={field.name === 'batch_id' && eligibleOnly}
         change={(value) => changeField(field.name, value)} />)}
     </div>
+    {form.saleLines && <CustomerCredit customerId={values.customer_id} />}
     {form.lines && <div className="space-y-3">
       {lines.map((line, index) => <fieldset key={line.key} className="rounded border border-slate-500/30 p-3">
         <legend className="px-1 text-sm font-medium">Line {index + 1}</legend>
@@ -108,6 +136,7 @@ export default function InventoryForm({ form, initial, onSaved, onCancel }) {
             eligibleOnly={field.name === 'batch_id' && eligibleOnly}
             change={(value) => changeField(field.name, value, line.key)} />)}
         </div>
+        {form.saleLines && <SalesAvailability productId={line.product_id} warehouseId={values.warehouse_id} priceType={values.price_type} />}
         {lines.length > 1 && <Button className="mt-3" variant="secondary"
           onClick={() => setLines((previous) => previous.filter((entry) => entry.key !== line.key))}>Remove line {index + 1}</Button>}
       </fieldset>)}
@@ -115,7 +144,7 @@ export default function InventoryForm({ form, initial, onSaved, onCancel }) {
     </div>}
     {requiresConfirmation && <label className="flex items-center gap-2 text-sm">
       <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
-      I confirm this inventory action.
+      I confirm this action.
     </label>}
     {error && <p role="alert" className="text-sm text-red-600 dark:text-red-300">{error}</p>}
     <div className="flex flex-wrap gap-3">

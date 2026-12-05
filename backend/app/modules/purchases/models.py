@@ -53,6 +53,7 @@ class GoodsReceipt(TenantEntity, Base):
     reference: Mapped[str] = mapped_column(String(100))
     accounting_date: Mapped[date]
     transaction_id: Mapped[UUID]
+    landed_charge: Mapped[Decimal] = mapped_column(VALUE, default=0)
     clearing_account_id: Mapped[UUID]
     lines: Mapped[list["GoodsReceiptLine"]] = relationship(order_by="GoodsReceiptLine.position")
     __table_args__ = (
@@ -96,13 +97,22 @@ class SupplierInvoice(TenantEntity, Base):
     due_date: Mapped[date]
     total: Mapped[Decimal] = mapped_column(VALUE, default=0)
     posted: Mapped[bool] = mapped_column(default=False)
+    discount: Mapped[Decimal] = mapped_column(VALUE, default=0)
+    tax_rate: Mapped[Decimal] = mapped_column(QUANTITY, default=0)
+    tax: Mapped[Decimal] = mapped_column(VALUE, default=0)
+    tax_account_id: Mapped[UUID | None]
+    variance_account_id: Mapped[UUID | None]
     journal_id: Mapped[UUID | None]
+    payable_account_id: Mapped[UUID | None]
     lines: Mapped[list["SupplierInvoiceLine"]] = relationship(order_by="SupplierInvoiceLine.position")
     __table_args__ = (
         UniqueConstraint("business_id", "id"),
         UniqueConstraint("business_id", "supplier_id", "reference"),
         tenant_reference("supplier_id", "parties"),
         tenant_reference("journal_id", "journal_entries"),
+        tenant_reference("tax_account_id", "accounts"),
+        tenant_reference("variance_account_id", "accounts"),
+        tenant_reference("payable_account_id", "accounts"),
         CheckConstraint("total >= 0 AND due_date >= accounting_date", name="valid_amounts"),
     )
 
@@ -142,9 +152,62 @@ class PurchasePolicy(Base):
     business_id: Mapped[UUID] = mapped_column(primary_key=True)
     clearing_account_id: Mapped[UUID]
     payable_account_id: Mapped[UUID]
+    tax_account_id: Mapped[UUID | None]
+    variance_account_id: Mapped[UUID | None]
+    tax_rate: Mapped[Decimal] = mapped_column(QUANTITY, default=0)
+    over_receipt_percent: Mapped[Decimal] = mapped_column(QUANTITY, default=0)
     __table_args__ = (
         tenant_reference("clearing_account_id", "accounts"),
         tenant_reference("payable_account_id", "accounts"),
+        tenant_reference("tax_account_id", "accounts"),
+        tenant_reference("variance_account_id", "accounts"),
         CheckConstraint("clearing_account_id <> payable_account_id", name="distinct_accounts"),
         ForeignKeyConstraint(["business_id"], ["businesses.id"]),
+    )
+
+
+class PurchaseReturn(TenantEntity, Base):
+    __tablename__ = "purchase_returns"
+    invoice_id: Mapped[UUID | None]
+    receipt_id: Mapped[UUID | None]
+    reference: Mapped[str] = mapped_column(String(100))
+    accounting_date: Mapped[date]
+    reason: Mapped[str] = mapped_column(String(500))
+    total: Mapped[Decimal] = mapped_column(VALUE)
+    journal_id: Mapped[UUID | None]
+    reimbursement_payment_id: Mapped[UUID | None]
+    reimbursement_journal_id: Mapped[UUID | None]
+    reimbursed: Mapped[Decimal] = mapped_column(VALUE, default=0)
+    lines: Mapped[list["PurchaseReturnLine"]] = relationship()
+    __table_args__ = (
+        UniqueConstraint("business_id", "id"),
+        UniqueConstraint("business_id", "reference"),
+        tenant_reference("invoice_id", "supplier_invoices"),
+        tenant_reference("receipt_id", "goods_receipts"),
+        CheckConstraint("(invoice_id IS NULL) <> (receipt_id IS NULL)", name="one_source"),
+        tenant_reference("journal_id", "journal_entries"),
+        tenant_reference("reimbursement_payment_id", "payments"),
+        tenant_reference("reimbursement_journal_id", "journal_entries"),
+        CheckConstraint("reimbursed >= 0 AND (reimbursed = 0 OR reimbursement_payment_id IS NOT NULL)", name="reimbursement"),
+    )
+
+
+class PurchaseReturnLine(TenantEntity, Base):
+    __tablename__ = "purchase_return_lines"
+    return_id: Mapped[UUID]
+    invoice_line_id: Mapped[UUID | None]
+    receipt_line_id: Mapped[UUID]
+    transaction_id: Mapped[UUID]
+    quantity: Mapped[Decimal] = mapped_column(QUANTITY)
+    stock_value: Mapped[Decimal] = mapped_column(VALUE)
+    discount: Mapped[Decimal] = mapped_column(VALUE)
+    tax: Mapped[Decimal] = mapped_column(VALUE)
+    __table_args__ = (
+        UniqueConstraint("business_id", "return_id", "invoice_line_id"),
+        tenant_reference("return_id", "purchase_returns"),
+        tenant_reference("invoice_line_id", "supplier_invoice_lines"),
+        tenant_reference("receipt_line_id", "goods_receipt_lines"),
+        UniqueConstraint("business_id", "return_id", "receipt_line_id"),
+        tenant_reference("transaction_id", "inventory_transactions"),
+        CheckConstraint("quantity > 0 AND stock_value >= 0 AND discount >= 0 AND tax >= 0", name="amounts"),
     )

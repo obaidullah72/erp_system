@@ -9,6 +9,8 @@ import StatePanel from '../../components/ui/StatePanel'
 import InventoryForm, { InventoryField } from './InventoryForm'
 import { forms, inventoryDefinitions } from './definitions'
 import { purchaseActions, purchaseDefinitions, purchasePolicyForm } from '../purchases/definitions'
+import { salesActions, salesDefinitions, salesPolicyForm, paymentMethodForm, paymentAction } from '../sales/definitions'
+import { usePaymentMethods } from '../sales/usePaymentMethods'
 import { label } from '../../workspaces/catalog'
 
 const fieldLabels = {
@@ -73,6 +75,9 @@ export function InventoryList({ resource }) {
   const [notice, setNotice] = useState('')
   const [showPurchasePolicy, setShowPurchasePolicy] = useState(false)
   const [alertHistory, setAlertHistory] = useState(false)
+  const [salesEditor, setSalesEditor] = useState('')
+  const salesResource = !!salesDefinitions[resource.id]
+  const administeringSales = resource.id === 'sales-invoices' && can('settings:update') && can('accounting:post')
   const canRead = can(resource.readPermission)
   const result = useInventoryRequest(definition.endpoint, params, canRead)
   const detailDefinition = alertHistory ? { ...definition, columns: [...definition.columns, 'active', 'created_at'] } : definition
@@ -87,17 +92,23 @@ export function InventoryList({ resource }) {
   }
 
   return <>
-    <PageHeading title={resource.title} back={purchaseDefinitions[resource.id] ? '/workspace/purchases' : '/workspace/inventory'}>
+    <PageHeading title={resource.title} back={purchaseDefinitions[resource.id] ? '/workspace/purchases' : salesResource ? '/workspace/sales' : '/workspace/inventory'}>
       {resource.id === 'purchase-orders' && can('settings:update') && can('accounting:post') && <Button variant="secondary" onClick={() => setShowPurchasePolicy(!showPurchasePolicy)}>Purchase account mappings</Button>}
+      {administeringSales && <>
+        <Button variant="secondary" onClick={() => setSalesEditor(salesEditor === 'policy' ? '' : 'policy')}>Sales account mappings</Button>
+        <Button variant="secondary" onClick={() => setSalesEditor(salesEditor === 'method' ? '' : 'method')}>Payment methods</Button>
+      </>}
       {resource.id === 'stock' && can('settings:update') && can('accounting:post') && <Link className="erp-panel px-4 py-2 text-sm" to="/inventory-policy">Inventory policy</Link>}
       {definition.form && can(definition.form.permission) && <Button onClick={() => setShowForm(!showForm)}>{definition.form.action}</Button>}
     </PageHeading>
     {!canRead ? <StatePanel state="denied" /> : <>
       {resource.id === 'inventory-reconciliation' && <ReconciliationSummary />}
       {notice && <p className="mb-4 text-sm text-teal-700 dark:text-teal-300" role="status">{notice}</p>}
+      {salesEditor === 'policy' && <SalesPolicyForm onDone={() => setSalesEditor('')} />}
+      {salesEditor === 'method' && <InventoryForm form={paymentMethodForm} onCancel={() => setSalesEditor('')} onSaved={() => setSalesEditor('')} />}
       {showPurchasePolicy && <PurchasePolicyForm onDone={() => setShowPurchasePolicy(false)} />}
       {showForm && <InventoryForm form={definition.form} onCancel={() => setShowForm(false)} onSaved={(data) => {
-        const journal = data.journal_id ? `Saved. Journal reference ${data.journal_id}.` : 'Inventory record saved.'
+        const journal = data.journal_id ? `Saved. Journal reference ${data.journal_id}.` : 'Record saved.'
         setNotice(data.value == null ? journal : `${journal} Inventory value change ${data.currency} ${data.value}.`)
         setShowForm(false)
         result.retry()
@@ -136,7 +147,7 @@ function detailAction(resource, row, can) {
   if (resource.id === 'physical-counts' && !row.transaction_id && can('inventory:post') && can('inventory:approve')) {
     return { ...forms.postDate, action: 'Finalize count', path: `/inventory/counts/${row.id}/finalize` }
   }
-  if (row.transaction && row.transaction.kind !== 'purchase_receipt' && !row.transaction.reverses_id && can('inventory:reverse')) {
+  if (row.transaction && !['purchase_receipt', 'purchase_return', 'sale_issue', 'sale_return'].includes(row.transaction.kind) && !row.transaction.reverses_id && can('inventory:reverse')) {
     return { ...forms.reversal, path: `/inventory/transactions/${row.transaction.id}/reverse` }
   }
 }
@@ -149,32 +160,57 @@ export function InventoryDetail({ resource }) {
   const [selectedAction, setSelectedAction] = useState('')
   const [notice, setNotice] = useState('')
   const canRead = can(resource.readPermission)
+  const sale = resource.id === 'sales-invoices'
+  const purchase = resource.id === 'supplier-invoices'
+  const methods = usePaymentMethods(canRead && (sale || purchase))
   const result = useInventoryRequest(`${definition.endpoint}/${id}`, undefined, canRead)
   if (!canRead) return <StatePanel state="denied" />
   if (result.status !== 'ready') return <StatePanel state={result.status} onRetry={result.retry}>{result.error?.userMessage}</StatePanel>
   const row = result.data
   const inventoryAction = detailAction(resource, row, can)
-  const actions = inventoryAction ? [inventoryAction] : purchaseActions(resource, row, can)
+  const actions = inventoryAction ? [inventoryAction] : sale
+    ? salesActions(row, methods.data || [], can)
+    : purchaseActions(resource, row, can)
+  if (purchase && row.posted && Number(row.outstanding) > 0 && (can('purchases:post') || can('cash_bank:post'))) {
+    actions.push(paymentAction(row, methods.data || [], 'purchase'))
+  }
   const action = actions.find((entry) => entry.action === selectedAction)
   const lines = row.lines || row.allocations
+
+  async function printInvoice() {
+    setDestination(null)
+    try {
+      const { data } = await api.get(`/sales/invoices/${row.id}/print`, { responseType: 'text' })
+      const url = URL.createObjectURL(new Blob([data], { type: 'text/html' }))
+      setDestination({ url, label: 'Open printable invoice', temporary: true })
+      setNotice('Print preview ready.')
+      window.setTimeout(() => URL.revokeObjectURL(url), 60000)
+    } catch (error) {
+      setNotice(error.userMessage || 'Unable to load the printable invoice.')
+    }
+  }
   return <>
     <Link className="mb-4 inline-block text-sm text-teal-700 dark:text-teal-300" to={resource.path}>Back to {resource.title.toLowerCase()}</Link>
     <PageHeading title={row.code || row.reference || row.transaction?.reference || resource.title}>
+      {sale && <Button variant="secondary" onClick={printInvoice}>Prepare print preview</Button>}
       {actions.map((entry) => <Button key={entry.action} onClick={() => setSelectedAction(selectedAction === entry.action ? '' : entry.action)}>{entry.action}</Button>)}
     </PageHeading>
     {notice && <p className="mb-4 text-sm" role="status">{notice}
-      {destination && <> <Link className="text-teal-700 dark:text-teal-300" to={destination.path}>{destination.label}</Link></>}
+      {destination?.temporary && <> <a className="text-teal-700 dark:text-teal-300" href={destination.url} target="_blank" rel="noopener noreferrer">{destination.label}</a></>}
+      {destination && !destination.temporary && <> <Link className="text-teal-700 dark:text-teal-300" to={destination.path}>{destination.label}</Link></>}
     </p>}
     {action && <InventoryForm key={action.action} form={action} initial={action.initial} onCancel={() => setSelectedAction('')} onSaved={(data) => {
       setNotice(data.reference ? `${data.reference} saved.` : 'Action completed.')
       if (action.path === '/purchases/receipts') setDestination({ path: `/goods-receipts/${data.id}`, label: 'View receipt' })
       else if (action.path === '/purchases/invoices') setDestination({ path: `/supplier-invoices/${data.id}`, label: 'View supplier invoice' })
+      else if (action.path.startsWith('/purchases/returns')) setDestination({ path: `/purchase-returns/${data.id}`, label: 'View purchase return' })
+      else if (action.path === '/sales/returns') setDestination({ path: `/sales-returns/${data.id}`, label: 'View sales return' })
       else setDestination(null)
       setSelectedAction('')
       result.retry()
     }} />}
     <dl className="erp-panel mb-6 grid gap-4 p-5 sm:grid-cols-2">
-      {[...new Set([...definition.columns, ...(row.reason ? ['reason'] : []), ...(row.transaction ? ['transaction.reason', 'id'] : [])])].map((key) => <div key={key} className="min-w-0">
+      {[...new Set([...definition.columns, ...(sale ? ['due_date', 'subtotal', 'tax', 'profit', 'refunded'] : purchase ? ['discount', 'tax', 'reimbursed'] : []), ...(row.reason ? ['reason'] : []), ...(row.transaction ? ['transaction.reason', 'id'] : [])])].map((key) => <div key={key} className="min-w-0">
         <dt className="text-sm text-slate-500">{key === 'id' ? 'Movement ID' : columnLabel(key)}</dt>
         <dd className="mt-1 break-all text-sm font-medium">{display(row, key)}</dd>
       </div>)}
@@ -183,14 +219,26 @@ export function InventoryDetail({ resource }) {
       <Link className="text-teal-700 dark:text-teal-300" to={`/stock?batch_id=${row.id}`}>View batch stock</Link>
       <Link className="text-teal-700 dark:text-teal-300" to={`/stock-movements?batch_id=${row.id}`}>View batch movements</Link>
     </div>}
+    {!!row.payments?.length && <section className="erp-panel mb-6 space-y-3 p-5">
+      <h2 className="font-semibold">Posted payments</h2>
+      <ul className="space-y-2 text-sm">{row.payments.map((payment) => <li key={payment.id} className="flex flex-wrap justify-between gap-2 border-t border-slate-500/25 pt-2">
+        <span>{payment.reference} · {payment.accounting_date}</span><span>{row.currency} {payment.amount}</span>
+      </li>)}</ul>
+    </section>}
     {!!lines?.length && <section className="erp-panel space-y-4 p-5"><h2 className="font-semibold">Lines</h2>
       {lines.map((line, index) => <dl key={index} className="grid gap-3 border-t border-slate-500/25 pt-3 sm:grid-cols-2">
-        {Object.keys(line).filter((key) => !key.endsWith('_name') && key !== 'batch_code').map((key) => <div key={key}><dt className="text-sm text-slate-500">
+        {Object.keys(line).filter((key) => !key.endsWith('_name') && !['batch_code', 'allocations', 'business_id', 'tolerance_remaining'].includes(key)).map((key) => <div key={key}><dt className="text-sm text-slate-500">
           {['warehouse-transfers', 'purchase-orders'].includes(resource.id) && key === 'quantity' ? 'Entered quantity' : columnLabel(key)}</dt>
           <dd className="break-all text-sm">{display(line, key)}</dd></div>)}
       </dl>)}
     </section>}
   </>
+}
+
+function SalesPolicyForm({ onDone }) {
+  const result = useInventoryRequest('/sales/policy', undefined, true)
+  if (result.status !== 'ready') return <StatePanel state={result.status} onRetry={result.retry}>{result.error?.userMessage}</StatePanel>
+  return <InventoryForm form={salesPolicyForm} initial={result.data} onCancel={onDone} onSaved={onDone} />
 }
 
 function PurchasePolicyForm({ onDone }) {

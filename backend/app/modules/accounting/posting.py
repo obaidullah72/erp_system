@@ -15,7 +15,7 @@ from app.auth.repository import permissions_for
 
 
 def post_event(db, event: PostingEvent, mappings: dict[str, UUID], idempotency_key: str,
-               *, period_policy=None, request_id=None) -> UUID:
+               *, period_policy=None, request_id=None, permission='accounting:post') -> UUID:
     if not db.in_transaction():
         raise RuntimeError('Posting requires a caller-owned transaction')
     if not isinstance(event, PostingEvent):
@@ -49,8 +49,8 @@ def post_event(db, event: PostingEvent, mappings: dict[str, UUID], idempotency_k
             actor = db.scalar(select(User).where(User.id == event.actor_id, User.business_id == event.business_id, User.active.is_(True)))
             if not actor:
                 raise BusinessError('invalid_actor', 'Active same-business actor required', 422)
-            if 'accounting:post' not in permissions_for(db, actor):
-                raise BusinessError('posting_forbidden', 'Accounting posting permission required', 403)
+            if permission not in permissions_for(db, actor):
+                raise BusinessError('posting_forbidden', 'Posting permission required', 403)
             accounts = list(db.scalars(select(Account).where(Account.id.in_(set(mappings.values())),
                             Account.business_id == event.business_id, Account.active.is_(True)).with_for_update()))
             if len(accounts) != len(set(mappings.values())):

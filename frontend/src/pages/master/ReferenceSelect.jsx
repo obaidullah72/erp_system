@@ -9,7 +9,7 @@ export default function ReferenceSelect({ field, value, onChange, disabled = fal
     const { data } = await api.get(field.endpoint, { params: { q: query, page, page_size: 25, product_id: productId }, signal })
     // Retain a selected value even when it is outside this search page.
     let selected = data.items.find((row) => row.id === value)
-    if (value && !selected && !['/parties', '/account-options'].includes(field.endpoint)) {
+    if (value && !selected && !['/parties', '/account-options', '/sales/warehouse-options', '/sales/batch-options'].includes(field.endpoint)) {
       selected = (await api.get(`${field.endpoint}/${value}`, { signal })).data
     }
     return { ...data, items: selected && !data.items.some((row) => row.id === selected.id) ? [selected, ...data.items] : data.items }
@@ -18,7 +18,7 @@ export default function ReferenceSelect({ field, value, onChange, disabled = fal
   const id = `ref-${field.name}`
   return <div>
     <label className="mb-1.5 block text-sm font-medium" htmlFor={id}>{field.label}{field.required ? ' *' : ''}</label>
-    {!disabled && <input className="erp-input mb-2" aria-label={`Search ${field.label.toLowerCase()} options`} placeholder="Search available records…" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1) }} />}
+    {!disabled && <input className="erp-input mb-2" aria-label={`Search ${field.label.toLowerCase()} options`} placeholder={field.placeholder || 'Search available records…'} value={query} onChange={(event) => { setQuery(event.target.value); setPage(1) }} />}
     <select id={id} className="erp-input" value={value || ''} onChange={(event) => onChange(event.target.value)} disabled={disabled || result.status === 'loading'} aria-invalid={!!error}>
       <option value="">{result.status === 'loading' ? 'Loading…' : 'Choose a record'}</option>
       {value && !result.data?.items.some((row) => row.id === value) && <option value={value}>Selected record</option>}

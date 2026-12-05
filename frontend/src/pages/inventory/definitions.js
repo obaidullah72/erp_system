@@ -1,3 +1,4 @@
+import { salesDefinitions } from '../sales/definitions'
 import { purchaseDefinitions } from '../purchases/definitions'
 
 const field = (name, label, type = 'text', options) => ({ name, label, type, options })
@@ -28,6 +29,7 @@ const through = field('through_date', 'End date', 'date')
 
 export const inventoryDefinitions = {
   ...purchaseDefinitions,
+  ...salesDefinitions,
   stock: { endpoint: '/inventory/balances', columns: balanceColumns, filters },
   'stock-movements': { endpoint: '/inventory/movements', columns: movementColumns, filters: [...filters, from, through], detail: true },
   'opening-stock': {

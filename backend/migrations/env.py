@@ -7,6 +7,7 @@ import app.db.model_registry  # noqa: F401
 import app.modules.master_data.models  # noqa: F401
 import app.modules.inventory.models  # noqa: F401
 import app.modules.purchases.models  # noqa: F401
+import app.modules.sales.models  # noqa: F401
 target_metadata = Base.metadata
 
 if context.is_offline_mode():
