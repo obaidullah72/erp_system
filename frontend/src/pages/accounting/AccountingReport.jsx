@@ -12,7 +12,7 @@ import { accountingReports } from './reportDefinitions'
 
 const columnLabels = { date: 'Accounting date', code: 'Account code', name: 'Account name', id: 'Ledger line ID' }
 const ledgerColumns = ['date', 'code', 'name', 'source_type', 'debit', 'credit', 'running_balance', 'id']
-const agingColumns = ['reference', 'party_name', 'accounting_date', 'due_date', 'aging_bucket', 'total', 'paid', 'credited', 'outstanding']
+const agingColumns = ['reference', 'party_name', 'accounting_date', 'due_date', 'aging_bucket', 'total', 'paid', 'credited', 'note_adjustment', 'outstanding']
 
 function Title({ name }) {
   return columnLabels[name] || label(name)

@@ -117,7 +117,8 @@ class PartyAdvance(TenantEntity, Base):
     __tablename__ = "party_advances"
     direction: Mapped[str] = mapped_column(String(8))
     party_id: Mapped[UUID]
-    liquid_account_id: Mapped[UUID]
+    liquid_account_id: Mapped[UUID | None]
+    commercial_note_id: Mapped[UUID | None]
     advance_account_id: Mapped[UUID]
     journal_id: Mapped[UUID]
     reference: Mapped[str] = mapped_column(String(100))
@@ -130,6 +131,9 @@ class PartyAdvance(TenantEntity, Base):
         UniqueConstraint("business_id", "id"),
         UniqueConstraint("business_id", "direction", "reference"),
         tenant_reference("party_id", "parties"),
+        UniqueConstraint("business_id", "commercial_note_id"),
+        tenant_reference("commercial_note_id", "commercial_notes"),
+        CheckConstraint("(liquid_account_id IS NULL) <> (commercial_note_id IS NULL)", name="funding_source"),
         tenant_reference("liquid_account_id", "accounts"),
         tenant_reference("advance_account_id", "accounts"),
         tenant_reference("reversal_journal_id", "journal_entries"),

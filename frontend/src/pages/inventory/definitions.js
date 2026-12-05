@@ -1,3 +1,4 @@
+import { commercialDefinitions } from '../commercial/definitions'
 import { accountingDefinitions } from '../accounting/definitions'
 import { salesDefinitions } from '../sales/definitions'
 import { purchaseDefinitions } from '../purchases/definitions'
@@ -32,6 +33,7 @@ export const inventoryDefinitions = {
   ...purchaseDefinitions,
   ...salesDefinitions,
   ...accountingDefinitions,
+  ...commercialDefinitions,
   stock: { endpoint: '/inventory/balances', columns: balanceColumns, filters },
   'stock-movements': { endpoint: '/inventory/movements', columns: movementColumns, filters: [...filters, from, through], detail: true },
   'opening-stock': {

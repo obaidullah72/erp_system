@@ -103,8 +103,28 @@ class PurchaseService:
         inv.warehouse(order.warehouse_id)
         policy = self.policy()
         clearing = policy.clearing_account_id
-        if payload.landed_charge and not approve_extras:
+        if (payload.landed_charge or payload.external_freight) and not approve_extras:
             invalid("Purchase approval permission is required for landed charges")
+        freight = payload.external_freight
+        freight_bill = None
+        if freight:
+            carrier = self.supplier(freight.supplier_id)
+            if freight.supplier_id == order.supplier_id:
+                invalid("Use the same-supplier landed charge for the goods supplier")
+            if not policy.variance_account_id:
+                invalid("Configure a purchase variance expense account before capitalizing external freight")
+            due = freight.due_date or payload.accounting_date + timedelta(days=carrier.payment_terms_days)
+            if due < payload.accounting_date:
+                invalid("Freight due date cannot precede the receipt")
+            if self.db.scalar(select(m.SupplierInvoice.id).filter_by(
+                business_id=self.business_id, supplier_id=freight.supplier_id, reference=freight.reference,
+            )):
+                invalid("This supplier invoice reference is already in use")
+            freight_bill = m.SupplierInvoice(
+                id=uuid4(), business_id=self.business_id, supplier_id=freight.supplier_id, reference=freight.reference,
+                source_kind="freight", accounting_date=payload.accounting_date, due_date=due, posted=True,
+                total=money(freight.amount), payable_account_id=policy.payable_account_id,
+            )
         event = inv.start("purchase_receipt", Document(
             reference=payload.reference, reason=f"Receipt against {order.reference}",
             accounting_date=payload.accounting_date,
@@ -112,7 +132,7 @@ class PurchaseService:
         receipt = m.GoodsReceipt(
             business_id=self.business_id, order_id=order.id, reference=payload.reference,
             accounting_date=payload.accounting_date, clearing_account_id=clearing, transaction_id=event.id,
-            landed_charge=money(payload.landed_charge),
+            landed_charge=money(payload.landed_charge), freight_amount=money(Decimal(0)),
         )
         ordered = {line.id: line for line in order.lines}
         received = self.received(order)
@@ -138,21 +158,32 @@ class PurchaseService:
         # Allocate the charge by goods value, or by base units for a zero-value receipt.
         goods = sum(amount for _, _, _, amount in prepared)
         weight = goods or sum(quantity for _, _, quantity, _ in prepared)
-        cumulative_weight = allocated = Decimal(0)
+        cumulative_weight = allocated = freight_allocated = Decimal(0)
         for position, (incoming, line, quantity, amount) in enumerate(prepared):
             cumulative_weight += amount if goods else quantity
             target = money(receipt.landed_charge * cumulative_weight / weight)
             value = money(amount + target - allocated)
             allocated = target
+            freight_target = money(freight_bill.total * cumulative_weight / weight) if freight_bill else money(Decimal(0))
+            external = money(freight_target - freight_allocated)
+            freight_allocated = freight_target
             balance = inv.balance(line.product_id, order.warehouse_id, incoming.batch_id, create=True)
-            movement = inv.movement(event, balance, line.unit_id, incoming.quantity, quantity, value)
+            movement = inv.movement(event, balance, line.unit_id, incoming.quantity, quantity, money(value + external))
             movements.append(movement)
             # Movement UUIDs are assigned by flush in InventoryService.finish.
             receipt.lines.append(m.GoodsReceiptLine(
                 business_id=self.business_id, position=position, order_line_id=line.id,
-                product_id=line.product_id, batch_id=incoming.batch_id, base_quantity=rounded(quantity, 6), value=value,
+                product_id=line.product_id, batch_id=incoming.batch_id, base_quantity=rounded(quantity, 6), value=value, external_freight=external,
             ))
-        inv.finish(event, movements, offset_account_id=clearing)
+        extras = [(freight_bill.payable_account_id, -freight_bill.total)] if freight_bill else []
+        inv.finish(event, movements, offset_account_id=clearing, extra_offsets=extras)
+        if freight_bill:
+            freight_bill.journal_id = event.journal_id
+            self.db.add(freight_bill)
+            self.db.flush()
+            receipt.freight_invoice_id = freight_bill.id
+            receipt.freight_amount = freight_bill.total
+            receipt.freight_return_account_id = policy.variance_account_id
         for line, movement in zip(receipt.lines, movements, strict=True):
             line.movement_id = movement.id
         self.db.add(receipt)
@@ -254,7 +285,9 @@ class PurchaseService:
             invalid("Return reference is already in use")
         if len({line.invoice_line_id for line in payload.lines}) != len(payload.lines):
             invalid("Return each invoice line at most once per document")
-        remaining = settlement.outstanding(invoice)
+        from app.modules.credit_debit.service import remaining_creditable_amount
+        capacity, tax_capacity = remaining_creditable_amount(inv, invoice, False)
+        remaining = min(settlement.outstanding(invoice), settlement.outstanding_as_of(invoice, payload.accounting_date))
         payable = invoice.payable_account_id
         lines = {line.id: line for line in invoice.lines}
         returned = m.PurchaseReturn(
@@ -299,11 +332,16 @@ class PurchaseService:
             discount_total += discount
             tax_total += tax
             returned.total += value - discount + tax
-            event = self.remove_returned_stock(payload, original, unit.id, item.quantity, value, payable)
+            freight = self.return_freight(receipt_line, item.quantity)
+            receipt = inv.record(m.GoodsReceipt, receipt_line.receipt_id)
+            event = self.remove_returned_stock(payload, original, unit.id, item.quantity, value, payable,
+                                               freight, receipt.freight_return_account_id)
             returned.lines.append(m.PurchaseReturnLine(
                 business_id=self.business_id, invoice_line_id=source.id, receipt_line_id=receipt_line.id,
-                transaction_id=event.id, quantity=item.quantity, stock_value=value, discount=discount, tax=tax,
+                transaction_id=event.id, quantity=item.quantity, stock_value=value, discount=discount, tax=tax, freight_expensed=freight,
             ))
+        if returned.total > capacity or tax_total > tax_capacity:
+            invalid("The return exceeds remaining invoice value or tax after posted notes")
         reimbursement = max(Decimal(0), returned.total - remaining)
         if reimbursement and not payload.reimbursement_payment_id:
             invalid("Select the original payment if the supplier has reimbursed the amount above the unpaid balance")
@@ -395,16 +433,28 @@ class PurchaseService:
             value = residual if item.quantity == available else min(
                 residual, money(line.value * (returned_quantity + item.quantity) / line.base_quantity) - returned_value,
             )
-            event = self.remove_returned_stock(payload, original, unit.id, item.quantity, value, receipt.clearing_account_id)
+            freight = self.return_freight(line, item.quantity)
+            event = self.remove_returned_stock(payload, original, unit.id, item.quantity, value, receipt.clearing_account_id,
+                                               freight, receipt.freight_return_account_id)
             returned.total += value
             returned.lines.append(m.PurchaseReturnLine(
                 business_id=self.business_id, receipt_line_id=line.id, transaction_id=event.id,
-                quantity=item.quantity, stock_value=value, discount=Decimal(0), tax=Decimal(0),
+                quantity=item.quantity, stock_value=value, discount=Decimal(0), tax=Decimal(0), freight_expensed=freight,
             ))
         returned.total = money(returned.total)
         return returned
 
-    def remove_returned_stock(self, document, original, unit_id, quantity, value, offset):
+    def return_freight(self, receipt_line, quantity):
+        if not receipt_line.external_freight:
+            return money(Decimal(0))
+        prior_quantity, prior_freight = self.db.execute(select(
+            func.coalesce(func.sum(m.PurchaseReturnLine.quantity), 0),
+            func.coalesce(func.sum(m.PurchaseReturnLine.freight_expensed), 0),
+        ).where(m.PurchaseReturnLine.business_id == self.business_id,
+                m.PurchaseReturnLine.receipt_line_id == receipt_line.id)).one()
+        return money(receipt_line.external_freight * (prior_quantity + quantity) / receipt_line.base_quantity) - prior_freight
+
+    def remove_returned_stock(self, document, original, unit_id, quantity, value, offset, freight, freight_account):
         inv = self.inventory
         balance = inv.balance(original.product_id, original.warehouse_id, original.batch_id)
         if balance is None:
@@ -414,5 +464,6 @@ class PurchaseService:
             accounting_date=document.accounting_date,
         ))
         event.original_movement_id = original.id
-        movement = inv.movement(event, balance, unit_id, -quantity, -quantity, -value)
-        return inv.finish(event, [movement], offset_account_id=offset, permission="returns_adjustments:post")
+        movement = inv.movement(event, balance, unit_id, -quantity, -quantity, -money(value + freight))
+        extras = [(freight_account, freight)] if freight else []
+        return inv.finish(event, [movement], offset_account_id=offset, extra_offsets=extras, permission="returns_adjustments:post")

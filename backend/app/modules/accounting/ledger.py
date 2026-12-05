@@ -3,6 +3,7 @@ from collections import defaultdict
 
 from sqlalchemy import func, or_, select
 
+from app.modules.credit_debit.models import CommercialNote
 from app.db.model_registry import Account, JournalEntry, JournalEntryLine
 from app.modules.accounting.models import AdvanceAllocation
 from app.modules.accounting.service import ZERO, invalid
@@ -120,7 +121,17 @@ def cash_flow(inv, start, end):
             "as_of": end, "from_date": start}
 
 
-def open_items(inv, as_of, *, sales, party_id=None, include_settled=False):
+def note_balance(inv, invoice, *, sales, as_of=None):
+    target = CommercialNote.sale_id if sales else CommercialNote.supplier_invoice_id
+    query = select(func.coalesce(func.sum(CommercialNote.balance_change), ZERO)).where(
+        CommercialNote.business_id == inv.business_id, target == invoice.id,
+    )
+    if as_of is not None:
+        query = query.where(CommercialNote.accounting_date <= as_of)
+    return query.correlate(invoice).scalar_subquery()
+
+
+def open_items(inv, as_of, *, sales, party_id=None, invoice_id=None, include_settled=False):
     invoice = SalesInvoice if sales else SupplierInvoice
     returned = SalesReturn if sales else PurchaseReturn
     party_column = invoice.customer_id if sales else invoice.supplier_id
@@ -141,17 +152,19 @@ def open_items(inv, as_of, *, sales, party_id=None, include_settled=False):
         returned.business_id == inv.business_id, returned.invoice_id == invoice.id, returned.accounting_date <= as_of,
     ).correlate(invoice).scalar_subquery()
     account = invoice.receivable_account_id if sales else invoice.payable_account_id
-    query = select(invoice, Party.name, paid, credited, account).outerjoin(Party, Party.id == party_column).where(
+    query = select(invoice, Party.name, paid, credited, note_balance(inv, invoice, sales=sales, as_of=as_of), account).outerjoin(Party, Party.id == party_column).where(
         invoice.business_id == inv.business_id, invoice.accounting_date <= as_of,
         invoice.status.in_(["posted", "reversed"]) if sales else invoice.posted.is_(True),
     ).order_by(invoice.accounting_date, invoice.reference)
     if party_id:
         query = query.where(party_column == party_id)
+    if invoice_id:
+        query = query.where(invoice.id == invoice_id)
     rows = []
     buckets = {key: ZERO for key in ("current", "1–30", "31–60", "61–90", "91+")}
     controls = defaultdict(lambda: ZERO)
-    for document, name, amount_paid, amount_credited, account_id in inv.db.execute(query):
-        outstanding = document.total - amount_paid - amount_credited
+    for document, name, amount_paid, amount_credited, note_change, account_id in inv.db.execute(query):
+        outstanding = document.total - amount_paid - amount_credited + note_change
         if account_id:
             controls[account_id] += outstanding
         if not outstanding and not include_settled:
@@ -161,7 +174,7 @@ def open_items(inv, as_of, *, sales, party_id=None, include_settled=False):
         buckets[bucket] += outstanding
         rows.append({"id": document.id, "reference": document.reference, "party_name": name,
                      "accounting_date": document.accounting_date, "due_date": document.due_date, "aging_bucket": bucket,
-                     "total": document.total, "paid": amount_paid, "credited": amount_credited, "outstanding": outstanding})
+                     "total": document.total, "paid": amount_paid, "credited": amount_credited, "note_adjustment": note_change, "outstanding": outstanding})
     return {"items": rows, "aging": buckets, "as_of": as_of, "outstanding": sum(buckets.values(), ZERO),
             "controls": dict(controls)}
 
@@ -255,7 +268,13 @@ def party_movements(inv, party_id, as_of, *, sales):
         events.append(("return", day, reference, -amount))
         if refund:
             events.append(("refund" if sales else "reimbursement", day, reference, refund))
-    order = {"invoice": 0, "payment": 1, "advance_allocation": 2, "advance_correction": 3, "return": 4, "refund": 5, "reimbursement": 5}
+    note_invoice = CommercialNote.sale_id if sales else CommercialNote.supplier_invoice_id
+    events.extend((f"{kind}_note", day, number, amount)
+                  for kind, day, number, amount in inv.db.execute(select(
+                      CommercialNote.kind, CommercialNote.accounting_date, CommercialNote.number, CommercialNote.balance_change,
+                  ).join(invoice, invoice.id == note_invoice).where(*header_filter, CommercialNote.accounting_date <= as_of))
+                  if amount)
+    order = {"invoice": 0, "payment": 1, "advance_allocation": 2, "advance_correction": 3, "return": 4, "credit_note": 4, "debit_note": 4, "refund": 5, "reimbursement": 5}
     balance = ZERO
     lines = []
     for event, day, reference, amount in sorted(events, key=lambda item: (item[1], order[item[0]], item[2], item[3])):

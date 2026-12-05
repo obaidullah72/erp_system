@@ -9,7 +9,7 @@ export default function ReferenceSelect({ field, value, onChange, disabled = fal
     const { data } = await api.get(field.endpoint, { params: { q: query, page, page_size: 25, product_id: productId }, signal })
     // Retain a selected value even when it is outside this search page.
     let selected = data.items.find((row) => row.id === value)
-    if (value && !selected && !field.endpoint.endsWith('/eligible-invoices') && !field.endpoint.startsWith('/accounting/party-options/') && !['/parties', '/account-options', '/sales/warehouse-options', '/sales/batch-options', '/accounting/advance-parties', '/accounting/expense-suppliers', '/accounting/reminder-customers'].includes(field.endpoint)) {
+    if (value && !selected && !field.endpoint.endsWith('/eligible-invoices') && !field.endpoint.startsWith('/accounting/party-options/') && !field.endpoint.startsWith('/commercial-notes/invoice-options/') && !['/parties', '/account-options', '/sales/warehouse-options', '/sales/batch-options', '/accounting/advance-parties', '/accounting/expense-suppliers', '/accounting/reminder-customers'].includes(field.endpoint)) {
       selected = (await api.get(`${field.endpoint}/${value}`, { signal })).data
     }
     return { ...data, items: selected && !data.items.some((row) => row.id === selected.id) ? [selected, ...data.items] : data.items }

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-test('purchase order receives partially and bills the receipt once', async ({ page, request }) => {
+test('partial goods receipt posts a carrier payable and a separate supplier debit note', async ({ page, request }) => {
   test.setTimeout(90000)
   const credentials = { business: 'demo', email: 'admin@example.com', password: 'browser-test-password' }
   const login = await request.post('/api/v1/auth/login', { data: credentials, headers: { 'X-ERP-CSRF': '1' } })
@@ -20,6 +20,7 @@ test('purchase order receives partially and bills the receipt once', async ({ pa
   const product = await create('/products', { sku: 'PUR-ITEM', name: 'Purchase item', base_unit_id: unit })
   const warehouse = await create('/warehouses', { code: 'PUR-WH', name: 'Purchase warehouse' })
   const supplier = await create('/suppliers', { code: 'PUR-SUP', name: 'Purchase supplier' })
+  const carrier = await create('/suppliers', { code: 'PUR-CARRIER', name: 'Freight carrier' })
   const policy = await request.get('/api/v1/inventory/policy', { headers: auth })
   const inventory = await policy.json()
   // The inventory browser test may already have configured this shared test business.
@@ -34,8 +35,9 @@ test('purchase order receives partially and bills the receipt once', async ({ pa
   }
   const clearing = await create('/accounts', { code: 'PUR-GRNI', name: 'Receipt clearing', kind: 'liability' })
   const payable = await create('/accounts', { code: 'PUR-AP', name: 'Supplier payables', kind: 'liability' })
+  const variance = await create('/accounts', { code: 'PUR-VAR', name: 'Purchase variance', kind: 'expense' })
   const configured = await request.put('/api/v1/purchases/policy', { headers: auth, data: {
-    clearing_account_id: clearing, payable_account_id: payable,
+    clearing_account_id: clearing, payable_account_id: payable, variance_account_id: variance,
   } })
   expect(configured.ok(), await configured.text()).toBe(true)
 
@@ -72,10 +74,15 @@ test('purchase order receives partially and bills the receipt once', async ({ pa
   await form.getByLabel('Order line *', { exact: true }).selectOption({ index: 1 })
   await form.getByLabel('Quantity in ordered unit *').fill('4')
   await form.getByRole('checkbox').check()
+  await form.getByLabel('Third-party freight supplier', { exact: true }).selectOption(carrier)
+  await form.getByLabel('Carrier invoice number').fill('FREIGHT-BROWSER-1')
+  await form.getByLabel('Third-party freight amount').fill('8')
+  await form.getByRole('checkbox').check()
   await form.getByRole('button', { name: 'Post receipt' }).click()
   await expect(page.getByText('6.000000', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'View receipt' }).click()
 
+  await expect(page.getByRole('link', { name: 'View carrier payable' })).toBeVisible()
   form = await formFor('Create supplier invoice')
   await form.getByLabel('Reference *', { exact: true }).fill('Browser supplier invoice')
   await form.getByLabel('Posting date *').fill('2026-01-01')
@@ -88,6 +95,25 @@ test('purchase order receives partially and bills the receipt once', async ({ pa
   await form.getByRole('checkbox').check()
   await form.getByRole('button', { name: 'Post supplier invoice' }).click()
   await expect(page.getByText('20.00', { exact: true }).first()).toBeVisible()
+  const supplierInvoice = page.url().split('/').pop()
+  await page.goto('/commercial-notes')
+  form = await formFor('Post commercial note')
+  await form.getByLabel('Invoice type *', { exact: true }).selectOption('purchase')
+  await form.getByLabel('Posted invoice *', { exact: true }).selectOption(supplierInvoice)
+  await form.getByLabel('Note type *', { exact: true }).selectOption('debit')
+  await form.getByLabel('Note number *', { exact: true }).fill('NOTE-BROWSER-1')
+  await form.getByLabel('Posting date *').fill('2026-01-01')
+  await form.getByLabel('Reason *').fill('Supplier price concession')
+  await form.getByLabel('Net adjustment *').fill('5')
+  await form.getByLabel('Expense adjustment account *').selectOption(variance)
+  await form.getByRole('checkbox').check()
+  await form.getByRole('button', { name: 'Post commercial note' }).click()
+  await expect(page.getByRole('row').filter({ hasText: 'NOTE-BROWSER-1' })).toContainText('-5.00')
+  await page.goto('/roadmap')
+  const phase = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Purchasing, sales & POS', exact: true }) })
+  await expect(phase).toContainText('Completed')
   const balances = await request.get(`/api/v1/inventory/balances?product_id=${product}`, { headers: auth })
-  expect((await balances.json()).items[0].on_hand).toBe('4.000000')
+  const balance = (await balances.json()).items[0]
+  expect(balance.on_hand).toBe('4.000000')
+  expect(balance.value).toBe('28.00')
 })

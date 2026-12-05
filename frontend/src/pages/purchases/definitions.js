@@ -21,7 +21,7 @@ export const purchaseDefinitions = {
     filters: [field('q', 'Search by reference'), supplier], form: order, detail: true,
   },
   'goods-receipts': {
-    endpoint: '/purchases/receipts', columns: ['reference', 'order_reference', 'supplier_name', 'accounting_date', 'journal_id'],
+    endpoint: '/purchases/receipts', columns: ['reference', 'order_reference', 'supplier_name', 'accounting_date', 'freight_amount', 'journal_id'],
     filters: [supplier], detail: true,
   },
   'supplier-invoices': {
@@ -59,7 +59,18 @@ export function purchaseActions(resource, row, can) {
     const outstanding = row.lines.filter((line) => Number(approve ? line.tolerance_remaining : line.remaining) > 0)
     if (row.status === 'approved' && outstanding.length && can('purchases:post') && can('accounting:post')) {
       actions.push({
-        action: 'Post receipt', path: '/purchases/receipts', fields: [reference, date, ...(approve ? [{ ...field('landed_charge', 'Landed charge', 'decimal'), optional: true }] : [])],
+        action: 'Post receipt', path: '/purchases/receipts',
+        fields: [reference, date, ...(approve ? [
+          { ...field('landed_charge', 'Goods supplier landed charge', 'decimal'), optional: true },
+          { ...field('freight_supplier_id', 'Third-party freight supplier', 'reference', '/suppliers'), optional: true },
+          { ...field('freight_reference', 'Carrier invoice number'), optional: true },
+          { ...field('freight_amount', 'Third-party freight amount', 'decimal'), optional: true },
+          { ...field('freight_due_date', 'Carrier invoice due date', 'date'), optional: true },
+        ] : [])],
+        validate: ({ freight_supplier_id: carrier, freight_reference: number, freight_amount: amount, freight_due_date: due }) =>
+          (carrier || number || amount || due) && !(carrier && number && amount) ? 'Enter the carrier, invoice number and freight amount.' : '',
+        transform: ({ freight_supplier_id: supplier_id, freight_reference: reference, freight_amount: amount, freight_due_date: due_date, ...values }) =>
+          supplier_id ? { ...values, external_freight: { supplier_id, reference, amount, due_date } } : values,
         defaults: { order_id: row.id }, lineProducts: Object.fromEntries(outstanding.map((line) => [line.id, line.product_id])),
         lines: [
           { ...field('order_line_id', 'Order line', 'select', outstanding.map((line, index) => ({

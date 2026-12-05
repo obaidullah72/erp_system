@@ -68,7 +68,8 @@ def apply_advance(inv, advance, payload):
     latest = latest_activity(inv, advance)
     if not max(latest, invoice.accounting_date) <= payload.accounting_date <= inv.today:
         invalid("Allocation date must be on or after the advance and invoice dates")
-    if payload.amount > min(advance.amount - allocated(inv, advance), service.outstanding(invoice)):
+    if payload.amount > min(advance.amount - allocated(inv, advance), service.outstanding(invoice),
+                            service.outstanding_as_of(invoice, payload.accounting_date)):
         invalid("Allocation exceeds available funds or invoice balance")
     row = AdvanceAllocation(
         id=uuid4(), business_id=inv.business_id, advance_id=advance.id, accounting_date=payload.accounting_date,
@@ -121,6 +122,8 @@ def correct_allocation(inv, advance, allocation, payload):
 def reverse_advance(inv, advance, payload):
     from app.modules.sales.service import SalesService
 
+    if advance.commercial_note_id:
+        invalid("Reverse the originating commercial note to cancel this credit")
     if advance.reversed_on or allocated(inv, advance):
         invalid("Reverse all active allocations before reversing the advance")
     if not latest_activity(inv, advance) <= payload.accounting_date <= inv.today:

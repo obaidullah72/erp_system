@@ -1,3 +1,4 @@
+import { commercialNoteResource } from '../pages/commercial/definitions'
 import PaymentReminders from '../pages/accounting/PaymentReminders'
 import AccountingReport from '../pages/accounting/AccountingReport'
 import { accountingReports } from '../pages/accounting/reportDefinitions'
@@ -40,6 +41,8 @@ export const router=createBrowserRouter([
     ...resourceRoutes,
     {path:'/inventory-policy',element:<InventoryPolicy/>},
     {path:'/system',lazy:async()=>({Component:(await import('../pages/SystemStatusPage')).default})},
+    {path:'/commercial-notes',element:<InventoryList resource={commercialNoteResource}/>},
+    {path:'/commercial-notes/:id',element:<InventoryDetail resource={commercialNoteResource}/>},
     {path:'/payment-reminders',element:<PaymentReminders/>},
     {path:'/roadmap',element:<RoadmapPage/>},
     {path:'*',element:<NotFoundPage/>},

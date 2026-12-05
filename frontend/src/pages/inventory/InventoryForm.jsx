@@ -72,6 +72,7 @@ function updateField(values, name, value) {
   const next = { ...values, [name]: value }
   if (['product_id', 'kind', 'order_line_id'].includes(name)) next.batch_id = ''
   if (['product_id', 'warehouse_id', 'kind'].includes(name)) next.reservation_id = ''
+  if (name === 'invoice_type') next.invoice_id = ''
   return next
 }
 
@@ -83,7 +84,7 @@ export default function InventoryForm({ form, initial, onSaved, onCancel }) {
   const [confirmed, setConfirmed] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
-  const fields = form.path === '/inventory/adjustments' ? [...form.fields, ...(issueFields[values.kind] || [])] : form.fields
+  const fields = form.path === '/inventory/adjustments' ? [...form.fields, ...(issueFields[values.kind] || [])] : (form.fieldsFor?.(values) || form.fields)
   const requiresConfirmation = /^(Post|Finalize|Reverse|Release|Approve|Close|Reopen|Correct)/.test(form.action)
   const eligibleOnly = form.saleLines || ['/inventory/transfers', '/inventory/reservations'].includes(form.path) || values.kind === 'stock_out'
 

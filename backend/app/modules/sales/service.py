@@ -141,11 +141,27 @@ class SalesService:
             func.coalesce(func.sum(credited), ZERO), func.coalesce(func.sum(refunded), ZERO),
         ).where(model.business_id == self.business_id, model.invoice_id == invoice.id)).one()
 
+    def note_adjustment(self, invoice):
+        from app.modules.credit_debit.models import CommercialNote
+
+        column = CommercialNote.sale_id if isinstance(invoice, m.SalesInvoice) else CommercialNote.supplier_invoice_id
+        return self.db.scalar(select(func.coalesce(func.sum(CommercialNote.balance_change), ZERO)).where(
+            CommercialNote.business_id == self.business_id, column == invoice.id,
+        ))
+
     def outstanding(self, invoice):
         credited, refunded = self.return_totals(invoice)
-        return money(invoice.total - self.paid(invoice) - credited + refunded)
+        return money(invoice.total - self.paid(invoice) - credited + refunded + self.note_adjustment(invoice))
+
+    def outstanding_as_of(self, invoice, day):
+        from app.modules.accounting.ledger import open_items
+
+        return open_items(self.inv, day, sales=isinstance(invoice, m.SalesInvoice),
+                          invoice_id=invoice.id)["outstanding"]
 
     def credit_available(self, customer_id):
+        from app.modules.accounting.ledger import note_balance
+
         _, profile = self.customer(customer_id)
         paid = select(func.coalesce(func.sum(m.PaymentAllocation.amount), ZERO)).where(
             m.PaymentAllocation.business_id == self.business_id,
@@ -158,7 +174,7 @@ class SalesService:
         credited = select(func.coalesce(func.sum(m.SalesReturn.subtotal + m.SalesReturn.tax - m.SalesReturn.refunded), ZERO)).where(
             m.SalesReturn.business_id == self.business_id, m.SalesReturn.invoice_id == m.SalesInvoice.id,
         ).correlate(m.SalesInvoice).scalar_subquery()
-        existing = self.db.scalar(select(func.coalesce(func.sum(m.SalesInvoice.total - paid - allocated - credited), ZERO)).where(
+        existing = self.db.scalar(select(func.coalesce(func.sum(m.SalesInvoice.total - paid - allocated - credited + note_balance(self.inv, m.SalesInvoice, sales=True)), ZERO)).where(
             m.SalesInvoice.business_id == self.business_id, m.SalesInvoice.customer_id == customer_id,
             m.SalesInvoice.status == "posted",
         ))
@@ -225,7 +241,7 @@ class SalesService:
         if not method.active:
             invalid("Payment method is inactive")
         self.validate_account(method.account_id, "asset")
-        if payload.amount > self.outstanding(invoice):
+        if payload.amount > min(self.outstanding(invoice), self.outstanding_as_of(invoice, day)):
             invalid("Payment exceeds the outstanding invoice balance")
         account = invoice.receivable_account_id if sale else invoice.payable_account_id
         if not account or method.account_id == account:
@@ -268,11 +284,15 @@ class SalesService:
         sources = {allocation.id: (line, movement) for allocation, line, movement in allocations}
         requests = [(item.allocation_id, item.quantity, item.disposition) for item in requested]
         if cancellation:
+            if self.note_adjustment(invoice):
+                invalid("Reverse the financial notes before cancelling this invoice")
             requests = [(allocation.id, -movement.quantity, "resalable") for allocation, _, movement in allocations]
         if len({allocation_id for allocation_id, _, _ in requests}) != len(requests):
             invalid("Each stock allocation may appear only once in a return")
 
-        remaining = self.outstanding(invoice)
+        from app.modules.credit_debit.service import remaining_creditable_amount
+        capacity, tax_capacity = remaining_creditable_amount(self.inv, invoice, True)
+        remaining = min(self.outstanding(invoice), self.outstanding_as_of(invoice, document.accounting_date))
         returned = m.SalesReturn(
             business_id=self.business_id, invoice_id=invoice.id, reference=document.reference,
             accounting_date=document.accounting_date, reason=document.reason, cancellation=cancellation,
@@ -317,6 +337,8 @@ class SalesService:
             ))
             self.db.flush()
 
+        if returned.subtotal + returned.tax > capacity or returned.tax > tax_capacity:
+            invalid("The return exceeds remaining invoice value or tax after posted notes")
         refund_amount = max(ZERO, returned.subtotal + returned.tax - remaining)
         if refund_amount and not refund_payment_id:
             invalid("Select an original payment to refund the amount above the unpaid balance")

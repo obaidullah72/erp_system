@@ -54,6 +54,9 @@ class GoodsReceipt(TenantEntity, Base):
     accounting_date: Mapped[date]
     transaction_id: Mapped[UUID]
     landed_charge: Mapped[Decimal] = mapped_column(VALUE, default=0)
+    freight_amount: Mapped[Decimal] = mapped_column(VALUE, default=0, server_default="0")
+    freight_invoice_id: Mapped[UUID | None]
+    freight_return_account_id: Mapped[UUID | None]
     clearing_account_id: Mapped[UUID]
     lines: Mapped[list["GoodsReceiptLine"]] = relationship(order_by="GoodsReceiptLine.position")
     __table_args__ = (
@@ -63,6 +66,13 @@ class GoodsReceipt(TenantEntity, Base):
         tenant_reference("order_id", "purchase_orders"),
         tenant_reference("transaction_id", "inventory_transactions"),
         tenant_reference("clearing_account_id", "accounts"),
+        tenant_reference("freight_invoice_id", "supplier_invoices"),
+        tenant_reference("freight_return_account_id", "accounts"),
+        CheckConstraint(
+            "(freight_amount = 0 AND freight_invoice_id IS NULL AND freight_return_account_id IS NULL) OR "
+            "(freight_amount > 0 AND freight_invoice_id IS NOT NULL AND freight_return_account_id IS NOT NULL)",
+            name="freight_posting",
+        ),
     )
 
 
@@ -76,6 +86,7 @@ class GoodsReceiptLine(TenantEntity, Base):
     batch_id: Mapped[UUID | None]
     base_quantity: Mapped[Decimal] = mapped_column(QUANTITY)
     value: Mapped[Decimal] = mapped_column(VALUE)
+    external_freight: Mapped[Decimal] = mapped_column(VALUE, default=0, server_default="0")
     __table_args__ = (
         UniqueConstraint("business_id", "id"),
         UniqueConstraint("business_id", "movement_id"),
@@ -114,7 +125,7 @@ class SupplierInvoice(TenantEntity, Base):
         tenant_reference("tax_account_id", "accounts"),
         tenant_reference("variance_account_id", "accounts"),
         tenant_reference("payable_account_id", "accounts"),
-        CheckConstraint("source_kind IN ('purchase','expense','opening')", name="source_kind"),
+        CheckConstraint("source_kind IN ('purchase','expense','opening','freight')", name="source_kind"),
         CheckConstraint("total >= 0 AND due_date >= accounting_date", name="valid_amounts"),
     )
 
@@ -204,6 +215,7 @@ class PurchaseReturnLine(TenantEntity, Base):
     stock_value: Mapped[Decimal] = mapped_column(VALUE)
     discount: Mapped[Decimal] = mapped_column(VALUE)
     tax: Mapped[Decimal] = mapped_column(VALUE)
+    freight_expensed: Mapped[Decimal] = mapped_column(VALUE, default=0, server_default="0")
     __table_args__ = (
         UniqueConstraint("business_id", "return_id", "invoice_line_id"),
         tenant_reference("return_id", "purchase_returns"),

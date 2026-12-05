@@ -11,6 +11,7 @@ import { forms, inventoryDefinitions } from './definitions'
 import { purchaseActions, purchaseDefinitions, purchasePolicyForm } from '../purchases/definitions'
 import { salesActions, salesDefinitions, salesPolicyForm, paymentMethodForm, paymentAction } from '../sales/definitions'
 import { usePaymentMethods } from '../sales/usePaymentMethods'
+import { commercialActions } from '../commercial/definitions'
 import ExpenseReceipts from '../accounting/ExpenseReceipts'
 import { accountingActions, accountingDefinitions } from '../accounting/definitions'
 import { label } from '../../workspaces/catalog'
@@ -80,7 +81,7 @@ export function InventoryList({ resource }) {
   const [alertHistory, setAlertHistory] = useState(false)
   const [salesEditor, setSalesEditor] = useState('')
   const salesResource = !!salesDefinitions[resource.id]
-  const accountingResource = !!accountingDefinitions[resource.id]
+  const accountingResource = !!accountingDefinitions[resource.id] || resource.id === 'commercial-notes'
   const administeringSales = resource.id === 'sales-invoices' && can('settings:update') && can('accounting:post')
   const canRead = can(resource.readPermission)
   const result = useInventoryRequest(definition.endpoint, params, canRead)
@@ -175,7 +176,7 @@ export function InventoryDetail({ resource }) {
   const actions = inventoryAction ? [inventoryAction] : sale
     ? salesActions(row, methods.data || [], can)
     : purchaseActions(resource, row, can)
-  actions.push(...accountingActions(resource, row, can))
+  actions.push(...accountingActions(resource, row, can), ...commercialActions(resource, row, can))
   if (purchase && row.posted && Number(row.outstanding) > 0 && (can('purchases:post') || can('cash_bank:post'))) {
     actions.push(paymentAction(row, methods.data || [], 'purchase'))
   }
@@ -196,7 +197,7 @@ export function InventoryDetail({ resource }) {
   }
   return <>
     <Link className="mb-4 inline-block text-sm text-teal-700 dark:text-teal-300" to={resource.path}>Back to {resource.title.toLowerCase()}</Link>
-    <PageHeading title={row.code || row.reference || row.transaction?.reference || resource.title}>
+    <PageHeading title={row.code || row.reference || row.number || row.transaction?.reference || resource.title}>
       {sale && <Button variant="secondary" onClick={printInvoice}>Prepare print preview</Button>}
       {actions.map((entry) => <Button key={entry.action} onClick={() => setSelectedAction(selectedAction === entry.action ? '' : entry.action)}>{entry.action}</Button>)}
     </PageHeading>
@@ -210,7 +211,7 @@ export function InventoryDetail({ resource }) {
       {destination && !destination.temporary && <> <Link className="text-teal-700 dark:text-teal-300" to={destination.path}>{destination.label}</Link></>}
     </p>}
     {action && <InventoryForm key={action.action} form={action} initial={action.initial} onCancel={() => setSelectedAction('')} onSaved={(data) => {
-      setNotice(data.reference ? `${data.reference} saved.` : 'Action completed.')
+      setNotice(data.reference || data.number ? `${data.reference || data.number} saved.` : 'Action completed.')
       if (action.path === '/purchases/receipts') setDestination({ path: `/goods-receipts/${data.id}`, label: 'View receipt' })
       else if (action.path === '/purchases/invoices') setDestination({ path: `/supplier-invoices/${data.id}`, label: 'View supplier invoice' })
       else if (action.path.startsWith('/purchases/returns')) setDestination({ path: `/purchase-returns/${data.id}`, label: 'View purchase return' })
@@ -220,7 +221,7 @@ export function InventoryDetail({ resource }) {
       result.retry()
     }} />}
     <dl className="erp-panel mb-6 grid gap-4 p-5 sm:grid-cols-2">
-      {[...new Set([...definition.columns, ...(sale ? ['due_date', 'subtotal', 'tax', 'profit', 'refunded', 'advance_applied'] : purchase ? ['discount', 'tax', 'reimbursed', 'advance_applied'] : []), ...(row.reason ? ['reason'] : []), ...(row.transaction ? ['transaction.reason', 'id'] : [])])].map((key) => <div key={key} className="min-w-0">
+      {[...new Set([...definition.columns, ...(sale ? ['due_date', 'subtotal', 'tax', 'profit', 'refunded', 'advance_applied', 'note_adjustment'] : purchase ? ['discount', 'tax', 'reimbursed', 'advance_applied', 'note_adjustment'] : []), ...(row.reason ? ['reason'] : []), ...(row.transaction ? ['transaction.reason', 'id'] : [])])].map((key) => <div key={key} className="min-w-0">
         <dt className="text-sm text-slate-500">{key === 'id' ? 'Movement ID' : columnLabel(key)}</dt>
         <dd className="mt-1 break-all text-sm font-medium">{display(row, key)}</dd>
       </div>)}
@@ -229,6 +230,18 @@ export function InventoryDetail({ resource }) {
       <Link className="text-teal-700 dark:text-teal-300" to={`/stock?batch_id=${row.id}`}>View batch stock</Link>
       <Link className="text-teal-700 dark:text-teal-300" to={`/stock-movements?batch_id=${row.id}`}>View batch movements</Link>
     </div>}
+    {resource.id === 'goods-receipts' && row.freight_invoice_id && <Link
+      className="mb-4 inline-block text-teal-700 dark:text-teal-300" to={`/supplier-invoices/${row.freight_invoice_id}`}>View carrier payable</Link>}
+    {resource.id === 'commercial-notes' && row.sale_id && can('sales:read') && <Link
+      className="mb-4 mr-4 inline-block text-teal-700 dark:text-teal-300" to={`/sales-invoices/${row.sale_id}`}>View sales invoice</Link>}
+    {resource.id === 'commercial-notes' && row.supplier_invoice_id && can('purchases:read') && <Link
+      className="mb-4 mr-4 inline-block text-teal-700 dark:text-teal-300" to={`/supplier-invoices/${row.supplier_invoice_id}`}>View supplier invoice</Link>}
+    {resource.id === 'advances' && row.commercial_note_id && can('credit_debit:read') && <Link
+      className="mb-4 inline-block text-teal-700 dark:text-teal-300" to={`/commercial-notes/${row.commercial_note_id}`}>View originating note</Link>}
+    {resource.id === 'commercial-notes' && (row.reverses_id || row.reversed_by_id) && <Link
+      className="mb-4 inline-block text-teal-700 dark:text-teal-300" to={`/commercial-notes/${row.reverses_id || row.reversed_by_id}`}>
+      {row.reverses_id ? 'View original note' : 'View reversal'}
+    </Link>}
     {resource.id === 'expenses' && row.supplier_invoice_id && can('purchases:read') &&
       <Link className="mb-4 inline-block text-teal-700 dark:text-teal-300" to={`/supplier-invoices/${row.supplier_invoice_id}`}>View supplier payable</Link>}
     {resource.id === 'expenses' && <ExpenseReceipts expenseId={row.id} />}

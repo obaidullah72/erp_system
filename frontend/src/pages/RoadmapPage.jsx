@@ -39,9 +39,8 @@ const phases = [
   },
   {
     title: 'Purchasing, sales & POS',
-    status: 'inProgress',
-    delivered: 'Purchase orders, partial receiving and matching, supplier billing, sales and POS, printable invoices, settlements, and linked returns.',
-    remaining: 'Standalone credit and debit notes and landed charges billed by a separate vendor. Unapplied advances are available in Accounting.',
+    status: 'completed',
+    delivered: 'Purchase orders, partial receiving with carrier freight, supplier billing, sales and POS, printable invoices, settlements, returns, and standalone credit and debit notes with reusable party credits.',
   },
   {
     title: 'Accounting',

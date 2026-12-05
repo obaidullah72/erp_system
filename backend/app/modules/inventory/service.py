@@ -230,7 +230,7 @@ class InventoryService:
             lines.append(self.movement(event, row, item.unit_id, -original, -take, -self.issue_cost(row, take)))
         return lines
 
-    def finish(self, event, lines, *, offset_account_id=None, permission='accounting:post'):
+    def finish(self, event, lines, *, offset_account_id=None, extra_offsets=(), permission='accounting:post'):
         value = money(sum((line.value for line in lines), ZERO))
         if value:
             policy = self.policy
@@ -254,11 +254,14 @@ class InventoryService:
                 else:
                     invalid("Original journal is required to reverse a valued movement")
             else:
-                mappings = {"asset": policy.asset_account_id, "offset": offset}
-                journal_lines = (
-                    PostingLine(mapping="asset", debit=max(value, ZERO), credit=max(-value, ZERO)),
-                    PostingLine(mapping="offset", debit=max(-value, ZERO), credit=max(value, ZERO)),
-                )
+                offsets = [(offset, -value - sum((amount for _, amount in extra_offsets), ZERO)), *extra_offsets]
+                entries = [(policy.asset_account_id, value), *((account, amount) for account, amount in offsets if amount)]
+                if any(account == policy.asset_account_id for account, _ in entries[1:]):
+                    invalid("Inventory offsets must use a different account from inventory assets")
+                mappings = {str(index): account for index, (account, _) in enumerate(entries)}
+                journal_lines = tuple(PostingLine(
+                    mapping=str(index), debit=max(amount, ZERO), credit=max(-amount, ZERO),
+                ) for index, (_, amount) in enumerate(entries))
             event.journal_id = post_event(self.db, PostingEvent(
                 business_id=self.business_id, actor_id=self.actor_id, source_type="inventory",
                 source_id=str(event.id), event=event.kind, accounting_date=event.accounting_date,

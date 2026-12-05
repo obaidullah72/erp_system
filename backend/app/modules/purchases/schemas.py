@@ -5,7 +5,7 @@ from uuid import UUID
 from pydantic import Field
 
 from app.modules.inventory.schemas import Document, Nonnegative, Payload, Quantity, Reference
-from app.modules.sales.schemas import Money
+from app.modules.sales.schemas import Money, PositiveMoney
 
 
 class OrderLine(Payload):
@@ -28,11 +28,19 @@ class ReceiptLine(Payload):
     batch_id: UUID | None = None
 
 
+class ExternalFreight(Payload):
+    supplier_id: UUID
+    reference: Reference
+    amount: PositiveMoney
+    due_date: date | None = None
+
+
 class Receipt(Payload):
     order_id: UUID
     reference: Reference
     accounting_date: date
     landed_charge: Money = Decimal(0)
+    external_freight: ExternalFreight | None = None
     lines: list[ReceiptLine] = Field(min_length=1, max_length=100)
 
 
