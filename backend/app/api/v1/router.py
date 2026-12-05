@@ -30,6 +30,8 @@ from app.modules.accounting.routes import (
 
 from app.modules.credit_debit.routes import router as commercial_note_router
 
+from app.modules.manufacturing.routes import router as manufacturing_router, batches as manufacturing_batches
+
 router = APIRouter(prefix="/api/v1")
-for module in (health_router, auth_router, users_router, roles_router, settings_router, settings_alias_router, dashboard_router, master_router, products_router, categories_router, brands_router, manufacturers_router, units_router, warehouses_router, customers_router, suppliers_router, vendors_router, product_unit_conversions_router, opening_balances_router, inventory_router, batch_router, account_router, purchase_router, supplier_transactions_router, sales_router, payments, customer_transactions, accounting_router, expense_router, customer_ledger_router, supplier_ledger_router, commercial_note_router):
+for module in (health_router, auth_router, users_router, roles_router, settings_router, settings_alias_router, dashboard_router, master_router, products_router, categories_router, brands_router, manufacturers_router, units_router, warehouses_router, customers_router, suppliers_router, vendors_router, product_unit_conversions_router, opening_balances_router, inventory_router, batch_router, account_router, purchase_router, supplier_transactions_router, sales_router, payments, customer_transactions, accounting_router, expense_router, customer_ledger_router, supplier_ledger_router, commercial_note_router, manufacturing_router, manufacturing_batches):
     router.include_router(module)

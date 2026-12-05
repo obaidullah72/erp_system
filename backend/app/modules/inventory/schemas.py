@@ -88,6 +88,8 @@ class BatchUpdate(Payload):
 
 class Policy(Payload):
     asset_account_id: UUID
+    raw_material_account_id: UUID | None = None
+    finished_goods_account_id: UUID | None = None
     opening_account_id: UUID
     adjustment_account_id: UUID
     allocation: Literal["FIFO", "FEFO"] = "FEFO"

@@ -10,6 +10,7 @@ import app.modules.purchases.models  # noqa: F401
 import app.modules.sales.models  # noqa: F401
 import app.modules.accounting.models  # noqa: F401
 import app.modules.credit_debit.models  # noqa: F401
+import app.modules.manufacturing.models  # noqa: F401
 target_metadata = Base.metadata
 
 if context.is_offline_mode():

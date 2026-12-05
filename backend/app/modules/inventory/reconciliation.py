@@ -2,6 +2,7 @@
 from sqlalchemy import String, and_, cast, func, literal, or_, select
 
 from app.db.model_registry import JournalEntryLine
+from app.modules.inventory.valuation import inventory_assets
 from app.modules.inventory.models import InventoryMovement, InventoryTransaction, StockBalance
 
 
@@ -46,7 +47,7 @@ def reconcile(db, business_id, policy):
         )
         asset_by_journal = (
             select(journal_line.entry_id, func.sum(journal_line.debit - journal_line.credit).label("value"))
-            .where(journal_line.business_id == business_id, journal_line.account_id == policy.asset_account_id)
+            .where(journal_line.business_id == business_id, journal_line.account_id.in_(inventory_assets(policy)))
             .group_by(journal_line.entry_id)
             .subquery()
         )

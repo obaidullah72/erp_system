@@ -8,6 +8,19 @@ import { issueFields } from './definitions'
 
 export function InventoryField({ field, value, change, suffix = '', productId, eligibleOnly }) {
   const id = `inventory-${field.name}${suffix}`
+  if (field.type === 'checkbox-group') {
+    const selected = value || []
+    return <fieldset>
+      <legend className="text-sm font-medium">{field.label}</legend>
+      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">{field.options.map((option) => (
+        <label key={option.value} className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={selected.includes(option.value)} onChange={(event) =>
+            change(event.target.checked ? [...selected, option.value] : selected.filter((day) => day !== option.value))} />
+          {option.label}
+        </label>
+      ))}</div>
+    </fieldset>
+  }
   if (field.type === 'reference') {
     return <ReferenceSelect key={productId} field={{ ...field, name: field.name + suffix, endpoint: field.options, required: !field.optional }}
       value={value} onChange={change} productId={productId} eligibleOnly={eligibleOnly} />

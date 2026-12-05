@@ -26,20 +26,24 @@ def account_rows(inv):
 
 
 def control_accounts(inv):
+    from app.modules.manufacturing.models import ManufacturingOrder, ManufacturingPolicy
+
     policies = (
+        (ManufacturingPolicy, ("wip_account_id",)),
         (SalesPolicy, ("receivable_account_id",)),
         (PurchasePolicy, ("payable_account_id", "clearing_account_id")),
-        (InventoryPolicy, ("asset_account_id",)),
+        (InventoryPolicy, ("asset_account_id", "raw_material_account_id", "finished_goods_account_id")),
     )
     ids = set()
     for model, fields in policies:
         policy = inv.db.get(model, inv.business_id)
         if policy:
-            ids.update(getattr(policy, field) for field in fields)
+            ids.update(value for field in fields if (value := getattr(policy, field)) is not None)
     for model, column in (
         (SalesInvoice, SalesInvoice.receivable_account_id),
         (SupplierInvoice, SupplierInvoice.payable_account_id),
         (GoodsReceipt, GoodsReceipt.clearing_account_id),
+        (ManufacturingOrder, ManufacturingOrder.wip_account_id),
     ):
         ids.update(inv.db.scalars(select(column).where(model.business_id == inv.business_id, column.is_not(None)).distinct()))
     return ids
@@ -112,6 +116,11 @@ def post_document(inv, row, *, reversal=None):
     if reversal:
         if not row.journal_id or row.reversal_id:
             invalid("Reversal requires a posted document without a prior reversal")
+        from app.modules.manufacturing.models import ProductionCost
+        if inv.db.scalar(select(ProductionCost.id).join(
+            JournalEntryLine, JournalEntryLine.id == ProductionCost.source_line_id,
+        ).where(ProductionCost.business_id == inv.business_id, JournalEntryLine.entry_id == row.journal_id).limit(1)):
+            invalid("The source expense has already been absorbed into production")
         if not row.accounting_date <= reversal.accounting_date <= inv.today:
             invalid("Reversal date must be on or after the original and cannot be in the future")
     if row.kind == "opening" and not reversal and inv.db.scalar(select(AccountingDocument.id).where(

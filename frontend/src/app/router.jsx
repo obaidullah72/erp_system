@@ -1,3 +1,4 @@
+import ManufacturingOverview, { BatchTraceability } from '../pages/manufacturing/ManufacturingOverview'
 import { commercialNoteResource } from '../pages/commercial/definitions'
 import PaymentReminders from '../pages/accounting/PaymentReminders'
 import AccountingReport from '../pages/accounting/AccountingReport'
@@ -25,7 +26,7 @@ import AdminEditorPage from '../pages/admin/AdminEditorPage'
 import SettingsPage from '../pages/admin/SettingsPage'
 import WorkspaceLoadingScreen from '../components/ui/WorkspaceLoadingScreen'
 import { resources, groups, groupSlug } from '../workspaces/catalog'
-const resourceRoutes=resources.flatMap((resource)=>accountingReports[resource.id]?[{path:resource.path,element:<AccountingReport key={resource.id} resource={resource}/>}]:resource.id==='pos'?[{path:resource.path,element:<PosPage/>}]:resource.id==='business-settings'?[{path:resource.path,element:<SettingsPage/>}]:resource.inventory?[
+const resourceRoutes=resources.flatMap((resource)=>resource.id==='batch-traceability'?[{path:resource.path,element:<BatchTraceability/>}]:accountingReports[resource.id]?[{path:resource.path,element:<AccountingReport key={resource.id} resource={resource}/>}]:resource.id==='pos'?[{path:resource.path,element:<PosPage/>}]:resource.id==='business-settings'?[{path:resource.path,element:<SettingsPage/>}]:resource.inventory?[
   {path:resource.path,element:<InventoryList key={resource.id} resource={resource}/>},
   ...(inventoryDefinitions[resource.id].detail?[{path:resource.path+'/:id',element:<InventoryDetail key={resource.id} resource={resource}/>}]:[]),
 ]:[
@@ -41,6 +42,8 @@ export const router=createBrowserRouter([
     ...resourceRoutes,
     {path:'/inventory-policy',element:<InventoryPolicy/>},
     {path:'/system',lazy:async()=>({Component:(await import('../pages/SystemStatusPage')).default})},
+    {path:'/production-calendar',element:<ManufacturingOverview/>},
+    {path:'/daily-production',element:<ManufacturingOverview daily/>},
     {path:'/commercial-notes',element:<InventoryList resource={commercialNoteResource}/>},
     {path:'/commercial-notes/:id',element:<InventoryDetail resource={commercialNoteResource}/>},
     {path:'/payment-reminders',element:<PaymentReminders/>},

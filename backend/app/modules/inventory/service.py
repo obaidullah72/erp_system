@@ -1,6 +1,7 @@
 """Inventory commands. Callers own the database transaction and authorize the command."""
 import hashlib
 import json
+from collections import defaultdict
 from datetime import datetime
 from decimal import Decimal, ROUND_HALF_UP
 from functools import cached_property
@@ -15,6 +16,7 @@ from app.modules.accounting.posting import post_event
 from app.modules.accounting.schemas import PostingEvent, PostingLine
 from app.modules.audit_logs.service import audit
 from app.modules.inventory import models as m
+from app.modules.inventory.valuation import ASSET_FIELDS, inventory_asset, inventory_assets
 from app.modules.master_data import models as master
 from app.modules.master_data.repository import get_record, lock_business
 from app.modules.master_data.service import active_ref
@@ -195,6 +197,12 @@ class InventoryService:
         return row
 
     def movement(self, event, row, unit_id, original, quantity, value):
+        if row.batch_id and quantity > 0 and event.kind not in {"production_finish", "transfer", "reversal", "sale_return", "customer_return"}:
+            from app.modules.manufacturing.models import ProductionOutput
+
+            output = self.db.scalar(select(ProductionOutput).filter_by(business_id=self.business_id, batch_id=row.batch_id))
+            if output and (not output.finalized_on or output.disposition != "pass" or event.kind in {"opening", "purchase_receipt", "stock_in"}):
+                invalid("Only production completion can add original stock to a manufactured batch")
         on_hand = row.on_hand + quantity
         carrying_value = money(row.value + value)
         if on_hand < row.reserved or carrying_value < 0:
@@ -231,11 +239,16 @@ class InventoryService:
         return lines
 
     def finish(self, event, lines, *, offset_account_id=None, extra_offsets=(), permission='accounting:post'):
-        value = money(sum((line.value for line in lines), ZERO))
-        if value:
-            policy = self.policy
-            if policy is None:
-                invalid("Configure inventory account mappings before posting")
+        policy = self.policy
+        asset_values = defaultdict(lambda: ZERO)
+        for line in lines:
+            if line.value:
+                if policy is None:
+                    invalid("Configure inventory account mappings before posting")
+                product_kind = self.record(master.Product, line.product_id).kind
+                asset_values[inventory_asset(policy, product_kind)] += line.value
+        if any(asset_values.values()):
+            value = money(sum(asset_values.values(), ZERO))
             offset = offset_account_id or (
                 policy.opening_account_id if event.kind == "opening" else policy.adjustment_account_id
             )
@@ -255,9 +268,9 @@ class InventoryService:
                     invalid("Original journal is required to reverse a valued movement")
             else:
                 offsets = [(offset, -value - sum((amount for _, amount in extra_offsets), ZERO)), *extra_offsets]
-                entries = [(policy.asset_account_id, value), *((account, amount) for account, amount in offsets if amount)]
-                if any(account == policy.asset_account_id for account, _ in entries[1:]):
+                if any(account in inventory_assets(policy) for account, amount in offsets if amount):
                     invalid("Inventory offsets must use a different account from inventory assets")
+                entries = [(account, amount) for account, amount in [*asset_values.items(), *offsets] if amount]
                 mappings = {str(index): account for index, (account, _) in enumerate(entries)}
                 journal_lines = tuple(PostingLine(
                     mapping=str(index), debit=max(amount, ZERO), credit=max(-amount, ZERO),
@@ -382,7 +395,17 @@ class InventoryService:
             for entry in reservation.allocations
         ]
 
-    def release(self, reservation_id):
+    def guard_manufacturing_reservation(self, reservation_id, allow_manufacturing):
+        if not allow_manufacturing:
+            from app.modules.manufacturing.models import OrderMaterial
+
+            if self.db.scalar(select(OrderMaterial.id).filter_by(
+                business_id=self.business_id, reservation_id=reservation_id,
+            )):
+                invalid("Manage this reservation through its manufacturing order")
+
+    def release(self, reservation_id, *, allow_manufacturing=False):
+        self.guard_manufacturing_reservation(reservation_id, allow_manufacturing)
         reservation = self.record(m.StockReservation, reservation_id)
         if reservation.status == "active":
             rows = self.reservation_rows(reservation)
@@ -393,7 +416,8 @@ class InventoryService:
             self.refresh_alert(rows[0][0].product_id, rows[0][0].warehouse_id)
         return reservation
 
-    def consume_reservation(self, payload, quantity):
+    def consume_reservation(self, payload, quantity, *, allow_manufacturing=False):
+        self.guard_manufacturing_reservation(payload.reservation_id, allow_manufacturing)
         reservation = self.record(m.StockReservation, payload.reservation_id)
         rows = self.reservation_rows(reservation)
         if reservation.status != "active":
@@ -517,7 +541,7 @@ class InventoryService:
 
     def reverse(self, record_id, payload):
         original = self.record(m.InventoryTransaction, record_id)
-        if original.kind in {"purchase_receipt", "purchase_return", "sale_issue", "sale_return"}:
+        if original.kind in {"purchase_receipt", "purchase_return", "sale_issue", "sale_return", "production_consume", "production_finish"}:
             invalid("Reverse this movement through its source document workflow")
         if original.reverses_id:
             invalid("A reversal cannot itself be reversed")
@@ -572,23 +596,40 @@ class InventoryService:
 
     def configure(self, payload):
         lock_business(self.db, self.business_id)
-        accounts = {key: self.record(Account, getattr(payload, key)) for key in (
-            "asset_account_id", "opening_account_id", "adjustment_account_id",
-        )}
-        if (not all(account.active for account in accounts.values())
-                or accounts["asset_account_id"].kind != "asset"
-                or accounts["asset_account_id"].id in {accounts["opening_account_id"].id, accounts["adjustment_account_id"].id}):
-            invalid("Use an active inventory asset account and distinct active offset accounts")
+        from app.modules.accounting.service import control_accounts
+
         policy = self.policy
+        # Preserve optional category mappings for older clients that omit the new fields.
+        values = payload.model_dump(exclude_unset=True)
+        if policy:
+            values = {**{key: getattr(policy, key) for key in payload.__class__.model_fields}, **values}
+        updated = payload.__class__.model_validate(values)
+        assets = inventory_assets(updated)
+        offsets = {updated.opening_account_id, updated.adjustment_account_id}
+        accounts = {key: self.record(Account, key) for key in assets | offsets}
+        if (not all(account.active for account in accounts.values())
+                or any(accounts[key].kind != "asset" or accounts[key].liquid_kind for key in assets) or assets & offsets):
+            invalid("Use active noncash inventory asset accounts and distinct active offsets")
+        prior_assets = inventory_assets(policy) if policy else set()
+        if (assets - prior_assets) & control_accounts(self):
+            invalid("An operational control account is already in use")
         if policy is None:
-            policy = m.InventoryPolicy(business_id=self.business_id, **payload.model_dump())
+            policy = m.InventoryPolicy(business_id=self.business_id, **updated.model_dump())
             self.db.add(policy)
         else:
-            if policy.asset_account_id != payload.asset_account_id and self.db.scalar(
+            if policy.asset_account_id != updated.asset_account_id and self.db.scalar(
                 select(m.InventoryTransaction.id).filter_by(business_id=self.business_id).limit(1)
             ):
                 invalid("The inventory asset account cannot change after the first stock event")
-            for key, value in payload.model_dump().items():
+            for kind in ASSET_FIELDS:
+                if inventory_asset(policy, kind) == inventory_asset(updated, kind):
+                    continue
+                activity = self.db.scalar(select(m.InventoryMovement.id).join(
+                    master.Product, master.Product.id == m.InventoryMovement.product_id,
+                ).where(m.InventoryMovement.business_id == self.business_id, master.Product.kind == kind).limit(1))
+                if activity:
+                    invalid("Configure category stock accounts before posting stock movements in that category")
+            for key, value in updated.model_dump().items():
                 setattr(policy, key, value)
         self.audit("configure", self.business_id)
         return policy

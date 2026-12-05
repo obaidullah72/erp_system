@@ -293,6 +293,14 @@ def save(db, name, identity, payload, request_id=None, record_id=None):
             [{**e, "loc": ("body", *e["loc"])} for e in error.errors()]
         ) from None
     data = valid.model_dump()
+    if isinstance(row, m.Product) and row.kind != data["kind"]:
+        from app.modules.inventory.models import InventoryMovement, InventoryPolicy
+        from app.modules.inventory.valuation import inventory_asset
+
+        inventory = db.get(InventoryPolicy, bid)
+        if (inventory and inventory_asset(inventory, row.kind) != inventory_asset(inventory, data["kind"])
+                and db.scalar(select(InventoryMovement.id).filter_by(business_id=bid, product_id=row.id).limit(1))):
+            raise BusinessError("stock_account_locked", "Product type cannot change the account of historical stock")
     if row and (data.get("active") is False or (data.get("kind") == "service" and getattr(row, "kind", None) != "service")):
         guard_inventory_stock(db, spec.model, bid, row.id)
     validate_references(db, spec, bid, data, row)

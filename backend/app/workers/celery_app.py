@@ -51,7 +51,36 @@ def payment_reminders():
     deliver_pending(SessionLocal, send_reminder, settings)
 
 
+@celery_app.task(name='erp.manufacturing.generate_schedules')
+def generate_production_schedules():
+    from sqlalchemy import select
+    from app.db.model_registry import Business
+    from app.db.session import SessionLocal
+    from app.modules.inventory.service import InventoryService
+    from app.modules.manufacturing.models import ProductionSchedule
+    from app.modules.master_data.repository import lock_business
+    from app.modules.production_planning.service import generate, scheduled_actor
+    from app.shared.errors import BusinessError
+    import logging
+
+    with SessionLocal() as db:
+        schedules = db.execute(select(ProductionSchedule.business_id, ProductionSchedule.id).join(
+            Business, Business.id == ProductionSchedule.business_id,
+        ).where(Business.active.is_(True), ProductionSchedule.enabled.is_(True))).all()
+    for business_id, record_id in schedules:
+        try:
+            with SessionLocal.begin() as db:
+                lock_business(db, business_id)
+                schedule = db.get(ProductionSchedule, record_id)
+                actor = scheduled_actor(db, schedule)
+                if actor:
+                    generate(InventoryService(db, business_id, actor), schedule)
+        except BusinessError as error:
+            logging.getLogger(__name__).warning("Production schedule %s was skipped (%s)", record_id, error.code)
+
+
 celery_app.conf.beat_schedule = {
     'accounting-reminders': {'task': 'erp.accounting.payment_reminders', 'schedule': 900.0},
+    'production-schedules': {'task': 'erp.manufacturing.generate_schedules', 'schedule': 900.0},
     'inventory-alerts': {'task': 'erp.inventory.scan_alerts', 'schedule': 300.0},
 }

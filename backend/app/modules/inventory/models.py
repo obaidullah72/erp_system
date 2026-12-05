@@ -34,11 +34,15 @@ class InventoryPolicy(Base):
     __tablename__ = "inventory_policies"
     business_id: Mapped[UUID] = mapped_column(ForeignKey("businesses.id"), primary_key=True)
     asset_account_id: Mapped[UUID]
+    raw_material_account_id: Mapped[UUID | None]
+    finished_goods_account_id: Mapped[UUID | None]
     opening_account_id: Mapped[UUID]
     adjustment_account_id: Mapped[UUID]
     allocation: Mapped[str] = mapped_column(String(4))
     __table_args__ = (
         tenant_reference("asset_account_id", "accounts"),
+        tenant_reference("raw_material_account_id", "accounts"),
+        tenant_reference("finished_goods_account_id", "accounts"),
         tenant_reference("opening_account_id", "accounts"),
         tenant_reference("adjustment_account_id", "accounts"),
         CheckConstraint("allocation IN ('FIFO', 'FEFO')", name="allocation"),
@@ -138,6 +142,7 @@ class StockReservation(TenantEntity, Base):
     allocations: Mapped[list] = mapped_column(JSON)
     status: Mapped[str] = mapped_column(String(12), default="active")
     __table_args__ = (
+        UniqueConstraint("business_id", "id"),
         UniqueConstraint("business_id", "reference"),
         CheckConstraint("status IN ('active','released','consumed')", name="status"),
     )

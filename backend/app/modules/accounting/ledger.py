@@ -188,13 +188,22 @@ def operational_controls(inv, as_of):
     rows = []
     inventory = inv.db.get(InventoryPolicy, inv.business_id)
     if inventory:
-        stock = inv.db.scalar(select(func.coalesce(func.sum(InventoryMovement.value), ZERO))
-                              .join(InventoryTransaction, InventoryTransaction.id == InventoryMovement.transaction_id)
-                              .where(InventoryMovement.business_id == inv.business_id,
-                                     InventoryTransaction.accounting_date <= as_of))
-        balance = ledger_balance(inv, inventory.asset_account_id, as_of)
-        rows.append({"control": "inventory", "account_id": inventory.asset_account_id,
-                     "subledger": stock, "ledger": balance, "difference": balance - stock})
+        from app.modules.inventory.valuation import inventory_asset, inventory_assets
+        from app.modules.master_data.models import Product
+
+        stocks = {account: ZERO for account in inventory_assets(inventory)}
+        values = inv.db.execute(select(Product.kind, func.sum(InventoryMovement.value))
+                                .join(InventoryTransaction, InventoryTransaction.id == InventoryMovement.transaction_id)
+                                .join(Product, Product.id == InventoryMovement.product_id)
+                                .where(InventoryMovement.business_id == inv.business_id,
+                                       InventoryTransaction.accounting_date <= as_of)
+                                .group_by(Product.kind))
+        for kind, amount in values:
+            stocks[inventory_asset(inventory, kind)] += amount
+        for account_id, stock in stocks.items():
+            balance = ledger_balance(inv, account_id, as_of)
+            rows.append({"control": "inventory", "account_id": account_id,
+                         "subledger": stock, "ledger": balance, "difference": balance - stock})
 
     received = dict(inv.db.execute(select(GoodsReceipt.clearing_account_id, func.sum(GoodsReceiptLine.value))
                     .join(GoodsReceiptLine, GoodsReceiptLine.receipt_id == GoodsReceipt.id)
@@ -219,6 +228,22 @@ def operational_controls(inv, as_of):
         expected = amount - billed.get(account_id, ZERO) - returned.get(account_id, ZERO)
         balance = -ledger_balance(inv, account_id, as_of)
         rows.append({"control": "receipt_clearing", "account_id": account_id,
+                     "subledger": expected, "ledger": balance, "difference": balance - expected})
+
+    from app.modules.manufacturing.completion import amounts
+    from app.modules.manufacturing.models import ManufacturingOrder, ManufacturingPolicy
+
+    wip_balances = defaultdict(lambda: ZERO)
+    manufacturing = inv.db.get(ManufacturingPolicy, inv.business_id)
+    if manufacturing:
+        wip_balances[manufacturing.wip_account_id] = ZERO
+    for order in inv.db.scalars(select(ManufacturingOrder).where(
+        ManufacturingOrder.business_id == inv.business_id, ManufacturingOrder.wip_account_id.is_not(None),
+    )):
+        wip_balances[order.wip_account_id] += amounts(inv, order, as_of)["remaining_wip"]
+    for account_id, expected in wip_balances.items():
+        balance = ledger_balance(inv, account_id, as_of)
+        rows.append({"control": "manufacturing_wip", "account_id": account_id,
                      "subledger": expected, "ledger": balance, "difference": balance - expected})
 
     for sales, label in [(True, "receivables"), (False, "payables")]:

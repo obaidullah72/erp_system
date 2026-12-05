@@ -285,7 +285,13 @@ def batch(inv: Inventory, record_id: UUID):
 @batch_router.post("", status_code=201, dependencies=[Depends(require("batches:create"))])
 def create_batch(payload: s.BatchCreate, inv: Inventory, key: Key):
     def apply():
+        from app.modules.manufacturing.models import ProductionOutput
+
         inv.product(payload.product_id)
+        if inv.db.scalar(select(ProductionOutput.id).join(m.Batch, m.Batch.id == ProductionOutput.batch_id).where(
+            ProductionOutput.business_id == inv.business_id, m.Batch.code == payload.code,
+        ).limit(1)):
+            invalid("Batch code is reserved for a finished production batch")
         if payload.received_date > inv.today or (payload.expiry_date and payload.expiry_date < payload.received_date):
             invalid("Batch receipt and expiry dates are invalid")
         row = m.Batch(business_id=inv.business_id, **payload.model_dump())
@@ -298,7 +304,11 @@ def create_batch(payload: s.BatchCreate, inv: Inventory, key: Key):
 @batch_router.patch("/{record_id}", dependencies=[Depends(require("batches:update"))])
 def update_batch(record_id: UUID, payload: s.BatchUpdate, inv: Inventory, key: Key):
     def apply():
+        from app.modules.manufacturing.models import ProductionOutput
+
         row = inv.record(m.Batch, record_id)
+        if inv.db.scalar(select(ProductionOutput.id).filter_by(business_id=inv.business_id, batch_id=row.id)):
+            invalid("Manage production batch disposition through manufacturing quality checks")
         row.status = payload.status
         inv.db.flush()
         for warehouse_id in inv.db.scalars(select(m.StockBalance.warehouse_id).filter_by(
