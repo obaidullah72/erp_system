@@ -75,7 +75,7 @@ def invoice(record_id: UUID, inv: Inventory):
 
 
 @router.post("/invoices", status_code=201)
-def create_invoice(payload: s.Invoice, inv: Inventory, key: Key, identity=Depends(require("sales:create"))):
+def create_invoice(payload: s.SalesInvoiceInput, inv: Inventory, key: Key, identity=Depends(require("sales:create"))):
     row = inv.execute("sales.invoice.create", key, payload, m.SalesInvoice, lambda: SalesService(inv).draft(
         payload, allow_discount="sales:approve" in identity.permissions,
     ))
@@ -91,7 +91,7 @@ def post_invoice(record_id: UUID, inv: Inventory, key: Key):
 
 
 @router.post("/checkout", status_code=201)
-def checkout(payload: s.Checkout, inv: Inventory, key: Key, identity=Depends(require("pos:post"))):
+def checkout(payload: s.CheckoutInput, inv: Inventory, key: Key, identity=Depends(require("pos:post"))):
     service = SalesService(inv)
 
     def apply():
@@ -130,7 +130,7 @@ def policy(inv: Inventory):
 
 
 @router.put("/policy", dependencies=Configure)
-def configure_policy(payload: s.Policy, inv: Inventory):
+def configure_policy(payload: s.SalesPolicyInput, inv: Inventory):
     lock_business(inv.db, inv.business_id)
     row = SalesService(inv).configure(payload)
     audit(inv.db, inv.business_id, inv.actor_id, "sales.policy.update", inv.business_id, inv.request_id)
@@ -147,7 +147,7 @@ def methods(inv: Inventory, identity=Depends(current_identity)):
 
 
 @payments.put("/methods", dependencies=Configure)
-def save_method(payload: s.Method, inv: Inventory):
+def save_method(payload: s.PaymentMethodInput, inv: Inventory):
     lock_business(inv.db, inv.business_id)
     SalesService(inv).validate_account(payload.account_id, "asset")
     row = inv.db.scalar(select(m.PaymentMethod).filter_by(business_id=inv.business_id, name=payload.name))
@@ -163,7 +163,7 @@ def save_method(payload: s.Method, inv: Inventory):
 
 
 @payments.post("", status_code=201)
-def settle(payload: s.Payment, inv: Inventory, key: Key, identity=Depends(current_identity)):
+def settle(payload: s.PaymentInput, inv: Inventory, key: Key, identity=Depends(current_identity)):
     permission = "sales:post" if payload.invoice_type == "sale" else "purchases:post"
     if "cash_bank:post" in identity.permissions:
         permission = "cash_bank:post"
@@ -200,7 +200,7 @@ def get_return(record_id: UUID, inv: Inventory):
 
 
 @router.post("/returns", status_code=201, dependencies=[Depends(require("returns_adjustments:post"))])
-def return_sale(payload: s.Return, inv: Inventory, key: Key, identity=Depends(current_identity)):
+def return_sale(payload: s.SalesReturnInput, inv: Inventory, key: Key, identity=Depends(current_identity)):
     if payload.refund_payment_id and "returns_adjustments:reverse" not in identity.permissions:
         raise HTTPException(403, "Refund approval permission required")
     row = inv.execute("sales.return.post", key, payload, m.SalesReturn, lambda: SalesService(inv).return_sale(

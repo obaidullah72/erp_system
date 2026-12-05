@@ -11,36 +11,36 @@ Money = Annotated[Decimal, BeforeValidator(decimal_string), Field(ge=0, lt=10000
 PositiveMoney = Annotated[Money, Field(gt=0)]
 
 
-class InvoiceLine(Item):
+class SalesInvoiceLineInput(Item):
     discount: Money = Decimal(0)
 
 
-class Invoice(Payload):
+class SalesInvoiceInput(Payload):
     reference: Reference
     accounting_date: date
     customer_id: UUID | None = None
     warehouse_id: UUID
     price_type: Literal["retail", "wholesale"] = "retail"
-    lines: list[InvoiceLine] = Field(min_length=1, max_length=100)
+    lines: list[SalesInvoiceLineInput] = Field(min_length=1, max_length=100)
 
 
-class Settlement(Payload):
+class CheckoutSettlement(Payload):
     method_id: UUID
     amount: PositiveMoney
     reference: Reference
 
 
-class Checkout(Invoice):
-    payment: Settlement | None = None
+class CheckoutInput(SalesInvoiceInput):
+    payment: CheckoutSettlement | None = None
 
 
-class Payment(Settlement):
+class PaymentInput(CheckoutSettlement):
     invoice_type: Literal["sale", "purchase"]
     invoice_id: UUID
     accounting_date: date
 
 
-class Policy(Payload):
+class SalesPolicyInput(Payload):
     receivable_account_id: UUID
     revenue_account_id: UUID
     cost_account_id: UUID
@@ -48,19 +48,19 @@ class Policy(Payload):
     tax_rate: Annotated[Decimal, Field(ge=0, le=100, decimal_places=6)] = Decimal(0)
 
 
-class Method(Payload):
+class PaymentMethodInput(Payload):
     name: Annotated[str, Field(min_length=1, max_length=80)]
     account_id: UUID
     active: bool = True
 
 
-class ReturnLine(Payload):
+class SalesReturnLineInput(Payload):
     allocation_id: UUID
     quantity: Quantity
     disposition: Literal["resalable", "damaged", "quarantined"]
 
 
-class Return(Document):
+class SalesReturnInput(Document):
     invoice_id: UUID
     refund_payment_id: UUID | None = None
-    lines: list[ReturnLine] = Field(min_length=1, max_length=100)
+    lines: list[SalesReturnLineInput] = Field(min_length=1, max_length=100)

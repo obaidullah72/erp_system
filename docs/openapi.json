@@ -637,7 +637,7 @@
         "title": "CategorycategoriesUpdate",
         "type": "object"
       },
-      "Checkout": {
+      "CheckoutInput": {
         "additionalProperties": false,
         "properties": {
           "accounting_date": {
@@ -659,7 +659,7 @@
           },
           "lines": {
             "items": {
-              "$ref": "#/components/schemas/app__modules__sales__schemas__InvoiceLine"
+              "$ref": "#/components/schemas/SalesInvoiceLineInput"
             },
             "maxItems": 100,
             "minItems": 1,
@@ -669,7 +669,7 @@
           "payment": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Settlement"
+                "$ref": "#/components/schemas/CheckoutSettlement"
               },
               {
                 "type": "null"
@@ -703,7 +703,45 @@
           "warehouse_id",
           "lines"
         ],
-        "title": "Checkout",
+        "title": "CheckoutInput",
+        "type": "object"
+      },
+      "CheckoutSettlement": {
+        "additionalProperties": false,
+        "properties": {
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "decimal_places": 2,
+            "ge": 0,
+            "gt": 0,
+            "lt": 100000000000000,
+            "title": "Amount"
+          },
+          "method_id": {
+            "format": "uuid",
+            "title": "Method Id",
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "method_id",
+          "amount",
+          "reference"
+        ],
+        "title": "CheckoutSettlement",
         "type": "object"
       },
       "Contact": {
@@ -1116,6 +1154,89 @@
         "title": "HistoryPage",
         "type": "object"
       },
+      "Invoice": {
+        "additionalProperties": false,
+        "properties": {
+          "accounting_date": {
+            "format": "date",
+            "title": "Accounting Date",
+            "type": "string"
+          },
+          "discount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "decimal_places": 2,
+            "default": "0",
+            "ge": 0,
+            "lt": 100000000000000,
+            "title": "Discount"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLine"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "reference": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Reference",
+            "type": "string"
+          },
+          "supplier_id": {
+            "format": "uuid",
+            "title": "Supplier Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "supplier_id",
+          "reference",
+          "accounting_date",
+          "lines"
+        ],
+        "title": "Invoice",
+        "type": "object"
+      },
+      "InvoiceLine": {
+        "additionalProperties": false,
+        "properties": {
+          "base_quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "decimal_places": 6,
+            "gt": 0,
+            "max_digits": 20,
+            "title": "Base Quantity"
+          },
+          "receipt_line_id": {
+            "format": "uuid",
+            "title": "Receipt Line Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "receipt_line_id",
+          "base_quantity"
+        ],
+        "title": "InvoiceLine",
+        "type": "object"
+      },
       "Item": {
         "additionalProperties": false,
         "properties": {
@@ -1347,33 +1468,6 @@
           "version"
         ],
         "title": "ManufacturermanufacturersUpdate",
-        "type": "object"
-      },
-      "Method": {
-        "additionalProperties": false,
-        "properties": {
-          "account_id": {
-            "format": "uuid",
-            "title": "Account Id",
-            "type": "string"
-          },
-          "active": {
-            "default": true,
-            "title": "Active",
-            "type": "boolean"
-          },
-          "name": {
-            "maxLength": 80,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "account_id"
-        ],
-        "title": "Method",
         "type": "object"
       },
       "NamedInput": {
@@ -3075,7 +3169,7 @@
         "title": "PartyvendorsUpdate",
         "type": "object"
       },
-      "Payment": {
+      "PaymentInput": {
         "additionalProperties": false,
         "properties": {
           "accounting_date": {
@@ -3131,7 +3225,34 @@
           "invoice_id",
           "accounting_date"
         ],
-        "title": "Payment",
+        "title": "PaymentInput",
+        "type": "object"
+      },
+      "PaymentMethodInput": {
+        "additionalProperties": false,
+        "properties": {
+          "account_id": {
+            "format": "uuid",
+            "title": "Account Id",
+            "type": "string"
+          },
+          "active": {
+            "default": true,
+            "title": "Active",
+            "type": "boolean"
+          },
+          "name": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "account_id"
+        ],
+        "title": "PaymentMethodInput",
         "type": "object"
       },
       "PostDate": {
@@ -4311,6 +4432,93 @@
         "title": "Reservation",
         "type": "object"
       },
+      "Return": {
+        "additionalProperties": false,
+        "properties": {
+          "accounting_date": {
+            "format": "date",
+            "title": "Accounting Date",
+            "type": "string"
+          },
+          "invoice_id": {
+            "format": "uuid",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnLine"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Reference",
+            "type": "string"
+          },
+          "reimbursement_payment_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reimbursement Payment Id"
+          }
+        },
+        "required": [
+          "reference",
+          "reason",
+          "accounting_date",
+          "invoice_id",
+          "lines"
+        ],
+        "title": "Return",
+        "type": "object"
+      },
+      "ReturnLine": {
+        "additionalProperties": false,
+        "properties": {
+          "invoice_line_id": {
+            "format": "uuid",
+            "title": "Invoice Line Id",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "decimal_places": 6,
+            "gt": 0,
+            "max_digits": 20,
+            "title": "Quantity"
+          }
+        },
+        "required": [
+          "invoice_line_id",
+          "quantity"
+        ],
+        "title": "ReturnLine",
+        "type": "object"
+      },
       "RoleCreate": {
         "additionalProperties": false,
         "properties": {
@@ -4463,6 +4671,278 @@
           "threshold"
         ],
         "title": "Rule",
+        "type": "object"
+      },
+      "SalesInvoiceInput": {
+        "additionalProperties": false,
+        "properties": {
+          "accounting_date": {
+            "format": "date",
+            "title": "Accounting Date",
+            "type": "string"
+          },
+          "customer_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Id"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/SalesInvoiceLineInput"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "price_type": {
+            "default": "retail",
+            "enum": [
+              "retail",
+              "wholesale"
+            ],
+            "title": "Price Type",
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Reference",
+            "type": "string"
+          },
+          "warehouse_id": {
+            "format": "uuid",
+            "title": "Warehouse Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference",
+          "accounting_date",
+          "warehouse_id",
+          "lines"
+        ],
+        "title": "SalesInvoiceInput",
+        "type": "object"
+      },
+      "SalesInvoiceLineInput": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "discount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "decimal_places": 2,
+            "default": "0",
+            "ge": 0,
+            "lt": 100000000000000,
+            "title": "Discount"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "decimal_places": 6,
+            "gt": 0,
+            "max_digits": 20,
+            "title": "Quantity"
+          },
+          "unit_id": {
+            "format": "uuid",
+            "title": "Unit Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "unit_id",
+          "quantity"
+        ],
+        "title": "SalesInvoiceLineInput",
+        "type": "object"
+      },
+      "SalesPolicyInput": {
+        "additionalProperties": false,
+        "properties": {
+          "cost_account_id": {
+            "format": "uuid",
+            "title": "Cost Account Id",
+            "type": "string"
+          },
+          "receivable_account_id": {
+            "format": "uuid",
+            "title": "Receivable Account Id",
+            "type": "string"
+          },
+          "revenue_account_id": {
+            "format": "uuid",
+            "title": "Revenue Account Id",
+            "type": "string"
+          },
+          "tax_account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tax Account Id"
+          },
+          "tax_rate": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Tax Rate"
+          }
+        },
+        "required": [
+          "receivable_account_id",
+          "revenue_account_id",
+          "cost_account_id"
+        ],
+        "title": "SalesPolicyInput",
+        "type": "object"
+      },
+      "SalesReturnInput": {
+        "additionalProperties": false,
+        "properties": {
+          "accounting_date": {
+            "format": "date",
+            "title": "Accounting Date",
+            "type": "string"
+          },
+          "invoice_id": {
+            "format": "uuid",
+            "title": "Invoice Id",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/SalesReturnLineInput"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Lines",
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "reference": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Reference",
+            "type": "string"
+          },
+          "refund_payment_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refund Payment Id"
+          }
+        },
+        "required": [
+          "reference",
+          "reason",
+          "accounting_date",
+          "invoice_id",
+          "lines"
+        ],
+        "title": "SalesReturnInput",
+        "type": "object"
+      },
+      "SalesReturnLineInput": {
+        "additionalProperties": false,
+        "properties": {
+          "allocation_id": {
+            "format": "uuid",
+            "title": "Allocation Id",
+            "type": "string"
+          },
+          "disposition": {
+            "enum": [
+              "resalable",
+              "damaged",
+              "quarantined"
+            ],
+            "title": "Disposition",
+            "type": "string"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "decimal_places": 6,
+            "gt": 0,
+            "max_digits": 20,
+            "title": "Quantity"
+          }
+        },
+        "required": [
+          "allocation_id",
+          "quantity",
+          "disposition"
+        ],
+        "title": "SalesReturnLineInput",
         "type": "object"
       },
       "SettingsRead": {
@@ -4625,44 +5105,6 @@
           "timezone"
         ],
         "title": "SettingsUpdate",
-        "type": "object"
-      },
-      "Settlement": {
-        "additionalProperties": false,
-        "properties": {
-          "amount": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "decimal_places": 2,
-            "ge": 0,
-            "gt": 0,
-            "lt": 100000000000000,
-            "title": "Amount"
-          },
-          "method_id": {
-            "format": "uuid",
-            "title": "Method Id",
-            "type": "string"
-          },
-          "reference": {
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Reference",
-            "type": "string"
-          }
-        },
-        "required": [
-          "method_id",
-          "amount",
-          "reference"
-        ],
-        "title": "Settlement",
         "type": "object"
       },
       "Summary": {
@@ -5448,89 +5890,6 @@
         "title": "Policy",
         "type": "object"
       },
-      "app__modules__purchases__schemas__Invoice": {
-        "additionalProperties": false,
-        "properties": {
-          "accounting_date": {
-            "format": "date",
-            "title": "Accounting Date",
-            "type": "string"
-          },
-          "discount": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "decimal_places": 2,
-            "default": "0",
-            "ge": 0,
-            "lt": 100000000000000,
-            "title": "Discount"
-          },
-          "lines": {
-            "items": {
-              "$ref": "#/components/schemas/app__modules__purchases__schemas__InvoiceLine"
-            },
-            "maxItems": 100,
-            "minItems": 1,
-            "title": "Lines",
-            "type": "array"
-          },
-          "reference": {
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Reference",
-            "type": "string"
-          },
-          "supplier_id": {
-            "format": "uuid",
-            "title": "Supplier Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "supplier_id",
-          "reference",
-          "accounting_date",
-          "lines"
-        ],
-        "title": "Invoice",
-        "type": "object"
-      },
-      "app__modules__purchases__schemas__InvoiceLine": {
-        "additionalProperties": false,
-        "properties": {
-          "base_quantity": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "decimal_places": 6,
-            "gt": 0,
-            "max_digits": 20,
-            "title": "Base Quantity"
-          },
-          "receipt_line_id": {
-            "format": "uuid",
-            "title": "Receipt Line Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "receipt_line_id",
-          "base_quantity"
-        ],
-        "title": "InvoiceLine",
-        "type": "object"
-      },
       "app__modules__purchases__schemas__Policy": {
         "additionalProperties": false,
         "properties": {
@@ -5602,365 +5961,6 @@
           "payable_account_id"
         ],
         "title": "Policy",
-        "type": "object"
-      },
-      "app__modules__purchases__schemas__Return": {
-        "additionalProperties": false,
-        "properties": {
-          "accounting_date": {
-            "format": "date",
-            "title": "Accounting Date",
-            "type": "string"
-          },
-          "invoice_id": {
-            "format": "uuid",
-            "title": "Invoice Id",
-            "type": "string"
-          },
-          "lines": {
-            "items": {
-              "$ref": "#/components/schemas/app__modules__purchases__schemas__ReturnLine"
-            },
-            "maxItems": 100,
-            "minItems": 1,
-            "title": "Lines",
-            "type": "array"
-          },
-          "reason": {
-            "maxLength": 500,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
-          },
-          "reference": {
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Reference",
-            "type": "string"
-          },
-          "reimbursement_payment_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reimbursement Payment Id"
-          }
-        },
-        "required": [
-          "reference",
-          "reason",
-          "accounting_date",
-          "invoice_id",
-          "lines"
-        ],
-        "title": "Return",
-        "type": "object"
-      },
-      "app__modules__purchases__schemas__ReturnLine": {
-        "additionalProperties": false,
-        "properties": {
-          "invoice_line_id": {
-            "format": "uuid",
-            "title": "Invoice Line Id",
-            "type": "string"
-          },
-          "quantity": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "decimal_places": 6,
-            "gt": 0,
-            "max_digits": 20,
-            "title": "Quantity"
-          }
-        },
-        "required": [
-          "invoice_line_id",
-          "quantity"
-        ],
-        "title": "ReturnLine",
-        "type": "object"
-      },
-      "app__modules__sales__schemas__Invoice": {
-        "additionalProperties": false,
-        "properties": {
-          "accounting_date": {
-            "format": "date",
-            "title": "Accounting Date",
-            "type": "string"
-          },
-          "customer_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Customer Id"
-          },
-          "lines": {
-            "items": {
-              "$ref": "#/components/schemas/app__modules__sales__schemas__InvoiceLine"
-            },
-            "maxItems": 100,
-            "minItems": 1,
-            "title": "Lines",
-            "type": "array"
-          },
-          "price_type": {
-            "default": "retail",
-            "enum": [
-              "retail",
-              "wholesale"
-            ],
-            "title": "Price Type",
-            "type": "string"
-          },
-          "reference": {
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Reference",
-            "type": "string"
-          },
-          "warehouse_id": {
-            "format": "uuid",
-            "title": "Warehouse Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "reference",
-          "accounting_date",
-          "warehouse_id",
-          "lines"
-        ],
-        "title": "Invoice",
-        "type": "object"
-      },
-      "app__modules__sales__schemas__InvoiceLine": {
-        "additionalProperties": false,
-        "properties": {
-          "batch_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Batch Id"
-          },
-          "discount": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "decimal_places": 2,
-            "default": "0",
-            "ge": 0,
-            "lt": 100000000000000,
-            "title": "Discount"
-          },
-          "product_id": {
-            "format": "uuid",
-            "title": "Product Id",
-            "type": "string"
-          },
-          "quantity": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "decimal_places": 6,
-            "gt": 0,
-            "max_digits": 20,
-            "title": "Quantity"
-          },
-          "unit_id": {
-            "format": "uuid",
-            "title": "Unit Id",
-            "type": "string"
-          }
-        },
-        "required": [
-          "product_id",
-          "unit_id",
-          "quantity"
-        ],
-        "title": "InvoiceLine",
-        "type": "object"
-      },
-      "app__modules__sales__schemas__Policy": {
-        "additionalProperties": false,
-        "properties": {
-          "cost_account_id": {
-            "format": "uuid",
-            "title": "Cost Account Id",
-            "type": "string"
-          },
-          "receivable_account_id": {
-            "format": "uuid",
-            "title": "Receivable Account Id",
-            "type": "string"
-          },
-          "revenue_account_id": {
-            "format": "uuid",
-            "title": "Revenue Account Id",
-            "type": "string"
-          },
-          "tax_account_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tax Account Id"
-          },
-          "tax_rate": {
-            "anyOf": [
-              {
-                "maximum": 100.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "default": "0",
-            "title": "Tax Rate"
-          }
-        },
-        "required": [
-          "receivable_account_id",
-          "revenue_account_id",
-          "cost_account_id"
-        ],
-        "title": "Policy",
-        "type": "object"
-      },
-      "app__modules__sales__schemas__Return": {
-        "additionalProperties": false,
-        "properties": {
-          "accounting_date": {
-            "format": "date",
-            "title": "Accounting Date",
-            "type": "string"
-          },
-          "invoice_id": {
-            "format": "uuid",
-            "title": "Invoice Id",
-            "type": "string"
-          },
-          "lines": {
-            "items": {
-              "$ref": "#/components/schemas/app__modules__sales__schemas__ReturnLine"
-            },
-            "maxItems": 100,
-            "minItems": 1,
-            "title": "Lines",
-            "type": "array"
-          },
-          "reason": {
-            "maxLength": 500,
-            "minLength": 1,
-            "title": "Reason",
-            "type": "string"
-          },
-          "reference": {
-            "maxLength": 100,
-            "minLength": 1,
-            "title": "Reference",
-            "type": "string"
-          },
-          "refund_payment_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Refund Payment Id"
-          }
-        },
-        "required": [
-          "reference",
-          "reason",
-          "accounting_date",
-          "invoice_id",
-          "lines"
-        ],
-        "title": "Return",
-        "type": "object"
-      },
-      "app__modules__sales__schemas__ReturnLine": {
-        "additionalProperties": false,
-        "properties": {
-          "allocation_id": {
-            "format": "uuid",
-            "title": "Allocation Id",
-            "type": "string"
-          },
-          "disposition": {
-            "enum": [
-              "resalable",
-              "damaged",
-              "quarantined"
-            ],
-            "title": "Disposition",
-            "type": "string"
-          },
-          "quantity": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "decimal_places": 6,
-            "gt": 0,
-            "max_digits": 20,
-            "title": "Quantity"
-          }
-        },
-        "required": [
-          "allocation_id",
-          "quantity",
-          "disposition"
-        ],
-        "title": "ReturnLine",
         "type": "object"
       }
     },
@@ -14930,7 +14930,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Payment"
+                "$ref": "#/components/schemas/PaymentInput"
               }
             }
           },
@@ -15126,7 +15126,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Method"
+                "$ref": "#/components/schemas/PaymentMethodInput"
               }
             }
           },
@@ -17493,7 +17493,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/app__modules__purchases__schemas__Invoice"
+                "$ref": "#/components/schemas/Invoice"
               }
             }
           },
@@ -19266,7 +19266,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/app__modules__purchases__schemas__Return"
+                "$ref": "#/components/schemas/Return"
               }
             }
           },
@@ -20451,7 +20451,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Checkout"
+                "$ref": "#/components/schemas/CheckoutInput"
               }
             }
           },
@@ -20869,7 +20869,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/app__modules__sales__schemas__Invoice"
+                "$ref": "#/components/schemas/SalesInvoiceInput"
               }
             }
           },
@@ -21523,7 +21523,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/app__modules__sales__schemas__Policy"
+                "$ref": "#/components/schemas/SalesPolicyInput"
               }
             }
           },
@@ -21808,7 +21808,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/app__modules__sales__schemas__Return"
+                "$ref": "#/components/schemas/SalesReturnInput"
               }
             }
           },
