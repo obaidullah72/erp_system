@@ -73,13 +73,14 @@ def show_invoice(inv, invoice, *, detail=False):
     payments = [] if not detail else inv.db.scalars(select(Payment).join(
         PaymentAllocation, PaymentAllocation.payment_id == Payment.id,
     ).where(PaymentAllocation.business_id == inv.business_id, PaymentAllocation.supplier_invoice_id == invoice.id))
-    paid = service.paid(invoice)
+    paid = service.cash_paid(invoice)
+    advanced = service.advance_applied(invoice)
     credited, reimbursed = service.return_totals(invoice)
     return wire({
         **supplier_name(inv, view(invoice)), "lines": [view(line) for line in invoice.lines],
         "payments": [view(payment) for payment in payments],
-        "paid": paid, "credited": credited, "reimbursed": reimbursed,
-        "outstanding": invoice.total - paid - credited + reimbursed,
+        "paid": paid, "advance_applied": advanced, "credited": credited, "reimbursed": reimbursed,
+        "outstanding": invoice.total - paid - advanced - credited + reimbursed,
     })
 
 

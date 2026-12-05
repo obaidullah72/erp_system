@@ -131,8 +131,14 @@ class Account(Entity, Base):
     name: Mapped[str] = mapped_column(String(160))
     kind: Mapped[str] = mapped_column(String(20))
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    parent_id: Mapped[UUID | None]
+    liquid_kind: Mapped[str | None] = mapped_column(String(4))
+    cash_flow_category: Mapped[str | None] = mapped_column(String(12))
     __table_args__ = (UniqueConstraint('business_id', 'code'), UniqueConstraint('business_id', 'id'),
-                      CheckConstraint("kind IN ('asset','liability','equity','income','expense')", name='account_kind'))
+                      CheckConstraint("kind IN ('asset','liability','equity','income','expense')", name='account_kind'),
+                      ForeignKeyConstraint(['parent_id', 'business_id'], ['accounts.id', 'accounts.business_id']),
+                      CheckConstraint("liquid_kind IN ('cash','bank') AND kind = 'asset' OR liquid_kind IS NULL", name='liquid_kind'),
+                      CheckConstraint("cash_flow_category IN ('operating','investing','financing')", name='cash_flow_category'))
 
 
 class JournalEntry(Entity, Base):
@@ -159,6 +165,7 @@ class JournalEntryLine(Entity, Base):
     debit: Mapped[Decimal] = mapped_column(Numeric(20, 6))
     credit: Mapped[Decimal] = mapped_column(Numeric(20, 6))
     __table_args__ = (
+        UniqueConstraint('business_id', 'id'),
         ForeignKeyConstraint(['business_id', 'entry_id'], ['journal_entries.business_id', 'journal_entries.id']),
         ForeignKeyConstraint(['business_id', 'account_id'], ['accounts.business_id', 'accounts.id']),
         CheckConstraint('(debit > 0 AND credit = 0) OR (credit > 0 AND debit = 0)', name='one_positive_side'),

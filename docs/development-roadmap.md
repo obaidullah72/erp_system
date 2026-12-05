@@ -21,4 +21,6 @@ The source phases are dependencies, not permission prompts. The user's delivery 
 
 The Stage 1 record covers the platform foundation. Master data and stock workflows are connected. Phase 4 has purchase ordering, receiving and matching, supplier billing, sales invoices and POS, invoice settlements, printable sales invoices, and linked returns with confirmed refunds and reimbursements. See the [Phase 4 workflow rules](purchasing-rules.md) for configuration and remaining boundaries.
 
-Full accounting management, manufacturing, the transaction report catalog, and release readiness remain separate acceptance gates.
+Phase 5 adds account hierarchy, journal drafts and reversals, fiscal locks, historical aging, advances, cash and bank workflows, expenses, and statements. The [accounting workspace rules](accounting-workspace.md) document posting controls, party openings, advance corrections, grouped bank matching, and reminder configuration.
+
+Manufacturing, the transaction report catalog, and release readiness remain separate acceptance gates.

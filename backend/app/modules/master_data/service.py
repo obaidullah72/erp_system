@@ -275,6 +275,8 @@ def save(db, name, identity, payload, request_id=None, record_id=None):
     lock_business(db, bid)
     row = get_record(db, spec.model, bid, record_id) if record_id else None
     before = view(db, spec, row) if row else {}
+    if isinstance(row, m.OpeningBalanceDraft) and row.status == "posted":
+        raise BusinessError("opening_posted", "Posted opening balances cannot be edited")
     if row and row.version != payload.version:
         raise BusinessError("version_conflict", "Record changed. Reload before saving.")
     if before.get("archived"):
@@ -432,6 +434,8 @@ def archive(db, name, identity, record_id, version, request_id=None):
     lock_business(db, bid)
     row = get_record(db, spec.model, bid, record_id)
     before = view(db, spec, row)
+    if isinstance(row, m.OpeningBalanceDraft) and row.status == "posted":
+        raise BusinessError("opening_posted", "Posted opening balances cannot be archived")
     if row.version != version:
         raise BusinessError(
             "version_conflict", "Record changed. Reload before archiving."
@@ -474,6 +478,7 @@ def archive(db, name, identity, record_id, version, request_id=None):
         .where(
             m.OpeningBalanceDraft.party_id == row.id,
             m.OpeningBalanceDraft.role == spec.role,
+            m.OpeningBalanceDraft.status == "draft",
             m.OpeningBalanceDraft.archived.is_(False),
         )
         .limit(1)
@@ -519,13 +524,14 @@ def party_summary(db, identity, uid):
             select(func.coalesce(func.sum(m.OpeningBalanceDraft.amount), 0)).where(
                 m.OpeningBalanceDraft.party_id == uid,
                 m.OpeningBalanceDraft.role == role,
+                m.OpeningBalanceDraft.status == "draft",
                 m.OpeningBalanceDraft.archived.is_(False),
             )
         )
         totals[role] = {
             "opening_drafts": str(draft_total),
             "posted_balance": None,
-            "status": "Pending openings are not posted balances. Transaction ledgers are introduced in later phases.",
+            "status": "Pending openings are excluded from the posted party ledger.",
         }
     return {
         "party_id": row.id,

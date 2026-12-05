@@ -41,13 +41,12 @@ const phases = [
     title: 'Purchasing, sales & POS',
     status: 'inProgress',
     delivered: 'Purchase orders, partial receiving and matching, supplier billing, sales and POS, printable invoices, settlements, and linked returns.',
-    remaining: 'Unapplied party credits, standalone credit and debit notes, and landed charges billed by a separate vendor.',
+    remaining: 'Standalone credit and debit notes and landed charges billed by a separate vendor. Unapplied advances are available in Accounting.',
   },
   {
     title: 'Accounting',
-    status: 'inProgress',
-    delivered: 'Balanced journal posting, inventory and purchasing account mappings, and linked journal entries.',
-    remaining: 'General ledger workspace, receivables and payables, financial statements, expenses, cash and bank, and bank reconciliation.',
+    status: 'completed',
+    delivered: 'Journals and fiscal locks, cash and bank books, aged receivables and payables, party openings, advance corrections, supplier expense payables, grouped bank matching, financial statements, and configurable payment reminders.',
   },
   {
     title: 'Manufacturing',

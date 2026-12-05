@@ -30,6 +30,19 @@ class Settings(BaseSettings):
     refresh_token_days: int = Field(default=7, ge=1, le=30)
     redis_url: SecretStr = SecretStr("redis://localhost:6379/0")
 
+    payment_reminders_enabled: bool = False
+    reminder_smtp_host: str = ""
+    reminder_smtp_port: int = Field(default=587, ge=1, le=65535)
+    reminder_smtp_tls: Literal["starttls", "implicit"] = "starttls"
+    reminder_smtp_username: str = ""
+    reminder_smtp_password: SecretStr = SecretStr("")
+    reminder_sender: str = ""
+
+    @property
+    def reminder_transport_ready(self) -> bool:
+        return bool(self.reminder_smtp_host and self.reminder_sender and
+                    (not self.reminder_smtp_username or self.reminder_smtp_password.get_secret_value()))
+
     @property
     def cors_origin_regex(self) -> str | None:
         if self.environment == "development":

@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, ForeignKeyConstraint, Integer, String, UniqueConstraint
+from sqlalchemy import CheckConstraint, text, ForeignKeyConstraint, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -96,6 +96,7 @@ class SupplierInvoice(TenantEntity, Base):
     accounting_date: Mapped[date]
     due_date: Mapped[date]
     total: Mapped[Decimal] = mapped_column(VALUE, default=0)
+    source_kind: Mapped[str] = mapped_column(String(12), default="purchase", server_default=text("'purchase'"))
     posted: Mapped[bool] = mapped_column(default=False)
     discount: Mapped[Decimal] = mapped_column(VALUE, default=0)
     tax_rate: Mapped[Decimal] = mapped_column(QUANTITY, default=0)
@@ -113,6 +114,7 @@ class SupplierInvoice(TenantEntity, Base):
         tenant_reference("tax_account_id", "accounts"),
         tenant_reference("variance_account_id", "accounts"),
         tenant_reference("payable_account_id", "accounts"),
+        CheckConstraint("source_kind IN ('purchase','expense','opening')", name="source_kind"),
         CheckConstraint("total >= 0 AND due_date >= accounting_date", name="valid_amounts"),
     )
 

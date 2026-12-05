@@ -21,6 +21,8 @@ export function InventoryField({ field, value, change, suffix = '', productId, e
           ? <option key={option} value={option}>{label(option)}</option>
           : <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>
+      : field.type === 'textarea' ? <textarea id={id} className="erp-input mt-1.5" rows={4}
+        required={!field.optional} value={value || ''} onChange={(event) => change(event.target.value)} />
       : <input id={id} className="erp-input mt-1.5" required={!field.optional} value={value || ''}
         type={field.type === 'date' ? 'date' : 'text'} inputMode={field.type === 'decimal' ? 'decimal' : undefined}
         onChange={(event) => change(event.target.value)} />}
@@ -82,7 +84,7 @@ export default function InventoryForm({ form, initial, onSaved, onCancel }) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const fields = form.path === '/inventory/adjustments' ? [...form.fields, ...(issueFields[values.kind] || [])] : form.fields
-  const requiresConfirmation = /^(Post|Finalize|Reverse|Release|Approve)/.test(form.action)
+  const requiresConfirmation = /^(Post|Finalize|Reverse|Release|Approve|Close|Reopen|Correct)/.test(form.action)
   const eligibleOnly = form.saleLines || ['/inventory/transfers', '/inventory/reservations'].includes(form.path) || values.kind === 'stock_out'
 
   function changeField(name, value, lineKey) {
@@ -102,6 +104,11 @@ export default function InventoryForm({ form, initial, onSaved, onCancel }) {
     }
     const payload = { ...form.defaults, ...pick(fields, values) }
     if (form.lines) payload.lines = lines.map((line) => pick(form.lines, line))
+    const validation = form.validate?.(payload)
+    if (validation) {
+      setError(validation)
+      return
+    }
     const body = form.transform ? form.transform(payload) : payload
     const signature = JSON.stringify(body)
     if (request.current.signature !== signature) request.current = { signature, key: window.crypto.randomUUID() }
@@ -137,7 +144,7 @@ export default function InventoryForm({ form, initial, onSaved, onCancel }) {
             change={(value) => changeField(field.name, value, line.key)} />)}
         </div>
         {form.saleLines && <SalesAvailability productId={line.product_id} warehouseId={values.warehouse_id} priceType={values.price_type} />}
-        {lines.length > 1 && <Button className="mt-3" variant="secondary"
+        {(lines.length > 1 || form.allowEmptyLines) && <Button className="mt-3" variant="secondary"
           onClick={() => setLines((previous) => previous.filter((entry) => entry.key !== line.key))}>Remove line {index + 1}</Button>}
       </fieldset>)}
       <Button variant="secondary" onClick={() => setLines((previous) => [...previous, { key: ++lineId.current }])}>Add line</Button>

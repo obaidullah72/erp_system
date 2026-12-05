@@ -5,6 +5,7 @@ from uuid import uuid4
 from sqlalchemy import func, select
 
 from app.db.model_registry import Account, JournalEntryLine
+from app.modules.accounting.models import AdvanceAllocation
 from app.modules.accounting.posting import post_event
 from app.modules.accounting.schemas import PostingEvent, PostingLine
 from app.modules.inventory import models as stock
@@ -114,11 +115,20 @@ class SalesService:
             currency=self.inv.settings.currency, lines=lines,
         ), mappings, f"{source_type}:{source_id}", request_id=self.inv.request_id, permission=permission)
 
-    def paid(self, invoice):
+    def cash_paid(self, invoice):
         column = m.PaymentAllocation.sale_id if isinstance(invoice, m.SalesInvoice) else m.PaymentAllocation.supplier_invoice_id
         return self.db.scalar(select(func.coalesce(func.sum(m.PaymentAllocation.amount), ZERO)).where(
             m.PaymentAllocation.business_id == self.business_id, column == invoice.id,
         ))
+
+    def advance_applied(self, invoice):
+        column = AdvanceAllocation.sale_id if isinstance(invoice, m.SalesInvoice) else AdvanceAllocation.supplier_invoice_id
+        return self.db.scalar(select(func.coalesce(func.sum(AdvanceAllocation.amount), ZERO)).where(
+            AdvanceAllocation.business_id == self.business_id, column == invoice.id, AdvanceAllocation.reversed_on.is_(None),
+        ))
+
+    def paid(self, invoice):
+        return self.cash_paid(invoice) + self.advance_applied(invoice)
 
     def return_totals(self, invoice):
         if isinstance(invoice, m.SalesInvoice):
@@ -141,10 +151,14 @@ class SalesService:
             m.PaymentAllocation.business_id == self.business_id,
             m.PaymentAllocation.sale_id == m.SalesInvoice.id,
         ).correlate(m.SalesInvoice).scalar_subquery()
+        allocated = select(func.coalesce(func.sum(AdvanceAllocation.amount), ZERO)).where(
+            AdvanceAllocation.business_id == self.business_id, AdvanceAllocation.sale_id == m.SalesInvoice.id,
+            AdvanceAllocation.reversed_on.is_(None),
+        ).correlate(m.SalesInvoice).scalar_subquery()
         credited = select(func.coalesce(func.sum(m.SalesReturn.subtotal + m.SalesReturn.tax - m.SalesReturn.refunded), ZERO)).where(
             m.SalesReturn.business_id == self.business_id, m.SalesReturn.invoice_id == m.SalesInvoice.id,
         ).correlate(m.SalesInvoice).scalar_subquery()
-        existing = self.db.scalar(select(func.coalesce(func.sum(m.SalesInvoice.total - paid - credited), ZERO)).where(
+        existing = self.db.scalar(select(func.coalesce(func.sum(m.SalesInvoice.total - paid - allocated - credited), ZERO)).where(
             m.SalesInvoice.business_id == self.business_id, m.SalesInvoice.customer_id == customer_id,
             m.SalesInvoice.status == "posted",
         ))
@@ -233,6 +247,8 @@ class SalesService:
         return payment
 
     def return_sale(self, invoice, document, requested, *, cancellation=False, refund_payment_id=None):
+        if invoice.price_type == "opening":
+            invalid("An opening balance has no stock to return")
         permission = "sales:reverse" if cancellation else "returns_adjustments:post"
         if invoice.status != "posted" or not invoice.accounting_date <= document.accounting_date <= self.inv.today:
             invalid("Return requires a posted invoice and a valid accounting date")

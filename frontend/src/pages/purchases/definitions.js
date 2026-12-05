@@ -25,7 +25,7 @@ export const purchaseDefinitions = {
     filters: [supplier], detail: true,
   },
   'supplier-invoices': {
-    endpoint: '/purchases/invoices', columns: ['reference', 'supplier_name', 'accounting_date', 'due_date', 'total', 'paid', 'credited', 'outstanding', 'posted', 'journal_id'],
+    endpoint: '/purchases/invoices', columns: ['reference', 'source_kind', 'supplier_name', 'accounting_date', 'due_date', 'total', 'paid', 'credited', 'outstanding', 'posted', 'journal_id'],
     filters: [supplier], detail: true,
   },
   'purchase-returns': {
@@ -97,7 +97,7 @@ export function purchaseActions(resource, row, can) {
   if (resource.id === 'supplier-invoices' && !row.posted && can('purchases:post') && can('accounting:post')) {
     actions.push({ action: 'Post supplier invoice', path: `/purchases/invoices/${row.id}/post`, fields: [] })
   }
-  if (resource.id === 'supplier-invoices' && row.posted && can('returns_adjustments:post')) {
+  if (resource.id === 'supplier-invoices' && row.posted && row.source_kind === 'purchase' && can('returns_adjustments:post')) {
     actions.push({
       action: 'Post purchase return', path: '/purchases/returns', defaults: { invoice_id: row.id },
       fields: [reference, date, field('reason', 'Reason'),

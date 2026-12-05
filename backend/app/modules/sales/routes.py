@@ -25,11 +25,12 @@ Configure = [Depends(require("settings:update")), Depends(require("accounting:po
 
 def invoice_view(inv, invoice, *, detail=False):
     service = SalesService(inv)
-    paid = service.paid(invoice)
+    paid = service.cash_paid(invoice)
+    advanced = service.advance_applied(invoice)
     credited, refunded = service.return_totals(invoice)
     data = {
-        **view(invoice), "paid": paid, "credited": credited, "refunded": refunded,
-        "outstanding": invoice.total - paid - credited + refunded,
+        **view(invoice), "paid": paid, "advance_applied": advanced, "credited": credited, "refunded": refunded,
+        "outstanding": invoice.total - paid - advanced - credited + refunded,
     }
     if detail:
         allocations = inv.db.execute(select(m.SalesAllocation, InventoryMovement).join(
@@ -120,7 +121,7 @@ td,th{{padding:.5rem;text-align:left;border-bottom:1px solid #aaa}} dt{{font-wei
 <table><thead><tr><th>Product</th><th>Quantity</th><th>Base unit price</th><th>Discount</th>
 <th>Net</th><th>Tax</th></tr></thead><tbody>{rows}</tbody></table>
 <dl><dt>Total</dt><dd>{data["currency"]} {data["total"]}</dd><dt>Received</dt><dd>{data["paid"]}</dd>
-<dt>Credited</dt><dd>{data["credited"]}</dd><dt>Refunded</dt><dd>{data["refunded"]}</dd><dt>Outstanding</dt><dd>{data["outstanding"]}</dd></dl></html>""")
+<dt>Applied advances</dt><dd>{data["advance_applied"]}</dd><dt>Credited</dt><dd>{data["credited"]}</dd><dt>Refunded</dt><dd>{data["refunded"]}</dd><dt>Outstanding</dt><dd>{data["outstanding"]}</dd></dl></html>""")
 
 
 @router.get("/policy", dependencies=Configure)

@@ -31,6 +31,27 @@ def scan_inventory_alerts():
             scan_business(db, business_id)
 
 
+@celery_app.task(name='erp.accounting.payment_reminders')
+def payment_reminders():
+    from sqlalchemy import select
+    from app.db.model_registry import Business
+    from app.db.session import SessionLocal
+    from app.infrastructure.email import send_reminder
+    from app.modules.accounting.reminders import deliver_pending, queue_due
+    from app.modules.inventory.service import InventoryService
+
+    settings = get_settings()
+    if not (settings.payment_reminders_enabled and settings.reminder_transport_ready):
+        return
+    with SessionLocal() as db:
+        businesses = list(db.scalars(select(Business.id).where(Business.active)))
+    for business_id in businesses:
+        with SessionLocal.begin() as db:
+            queue_due(InventoryService(db, business_id))
+    deliver_pending(SessionLocal, send_reminder, settings)
+
+
 celery_app.conf.beat_schedule = {
+    'accounting-reminders': {'task': 'erp.accounting.payment_reminders', 'schedule': 900.0},
     'inventory-alerts': {'task': 'erp.inventory.scan_alerts', 'schedule': 300.0},
 }

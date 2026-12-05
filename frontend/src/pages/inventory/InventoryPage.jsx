@@ -11,6 +11,8 @@ import { forms, inventoryDefinitions } from './definitions'
 import { purchaseActions, purchaseDefinitions, purchasePolicyForm } from '../purchases/definitions'
 import { salesActions, salesDefinitions, salesPolicyForm, paymentMethodForm, paymentAction } from '../sales/definitions'
 import { usePaymentMethods } from '../sales/usePaymentMethods'
+import ExpenseReceipts from '../accounting/ExpenseReceipts'
+import { accountingActions, accountingDefinitions } from '../accounting/definitions'
 import { label } from '../../workspaces/catalog'
 
 const fieldLabels = {
@@ -36,6 +38,7 @@ function display(row, key) {
   if (key.endsWith('warehouse_id')) return <Link className="text-teal-700 dark:text-teal-300" to={`/warehouses/${value}`}>{row[key.replace('id', 'name')] || value}</Link>
   if (key === 'batch_id') return <Link className="text-teal-700 dark:text-teal-300" to={`/batches/${value}`}>{row.batch_code || value}</Link>
   if (key === 'batch_code' && row.batch_id) return display(row, 'batch_id')
+  if (['account_id', 'parent_id'].includes(key)) return <Link className="text-teal-700 dark:text-teal-300" to={`/accounts/${value}`}>{row[key === 'parent_id' ? 'parent_label' : 'account_label'] || value}</Link>
   if (key === 'created_at') return new Date(value).toLocaleString()
   return String(value)
 }
@@ -77,6 +80,7 @@ export function InventoryList({ resource }) {
   const [alertHistory, setAlertHistory] = useState(false)
   const [salesEditor, setSalesEditor] = useState('')
   const salesResource = !!salesDefinitions[resource.id]
+  const accountingResource = !!accountingDefinitions[resource.id]
   const administeringSales = resource.id === 'sales-invoices' && can('settings:update') && can('accounting:post')
   const canRead = can(resource.readPermission)
   const result = useInventoryRequest(definition.endpoint, params, canRead)
@@ -92,14 +96,14 @@ export function InventoryList({ resource }) {
   }
 
   return <>
-    <PageHeading title={resource.title} back={purchaseDefinitions[resource.id] ? '/workspace/purchases' : salesResource ? '/workspace/sales' : '/workspace/inventory'}>
+    <PageHeading title={resource.title} back={purchaseDefinitions[resource.id] ? '/workspace/purchases' : salesResource ? '/workspace/sales' : accountingResource ? '/workspace/accounting' : '/workspace/inventory'}>
       {resource.id === 'purchase-orders' && can('settings:update') && can('accounting:post') && <Button variant="secondary" onClick={() => setShowPurchasePolicy(!showPurchasePolicy)}>Purchase account mappings</Button>}
       {administeringSales && <>
         <Button variant="secondary" onClick={() => setSalesEditor(salesEditor === 'policy' ? '' : 'policy')}>Sales account mappings</Button>
         <Button variant="secondary" onClick={() => setSalesEditor(salesEditor === 'method' ? '' : 'method')}>Payment methods</Button>
       </>}
       {resource.id === 'stock' && can('settings:update') && can('accounting:post') && <Link className="erp-panel px-4 py-2 text-sm" to="/inventory-policy">Inventory policy</Link>}
-      {definition.form && can(definition.form.permission) && <Button onClick={() => setShowForm(!showForm)}>{definition.form.action}</Button>}
+      {definition.form && can(definition.form.permission) && (!definition.form.additionalPermission || can(definition.form.additionalPermission)) && <Button onClick={() => setShowForm(!showForm)}>{definition.form.action}</Button>}
     </PageHeading>
     {!canRead ? <StatePanel state="denied" /> : <>
       {resource.id === 'inventory-reconciliation' && <ReconciliationSummary />}
@@ -171,6 +175,7 @@ export function InventoryDetail({ resource }) {
   const actions = inventoryAction ? [inventoryAction] : sale
     ? salesActions(row, methods.data || [], can)
     : purchaseActions(resource, row, can)
+  actions.push(...accountingActions(resource, row, can))
   if (purchase && row.posted && Number(row.outstanding) > 0 && (can('purchases:post') || can('cash_bank:post'))) {
     actions.push(paymentAction(row, methods.data || [], 'purchase'))
   }
@@ -195,6 +200,11 @@ export function InventoryDetail({ resource }) {
       {sale && <Button variant="secondary" onClick={printInvoice}>Prepare print preview</Button>}
       {actions.map((entry) => <Button key={entry.action} onClick={() => setSelectedAction(selectedAction === entry.action ? '' : entry.action)}>{entry.action}</Button>)}
     </PageHeading>
+    {resource.id === 'bank-reconciliation' && row.bank_import_id && <div className="mb-4 flex gap-4 text-sm text-teal-700 dark:text-teal-300">
+      <Link to={`/bank-imports/${row.bank_import_id}`}>View statement lines</Link>
+      <span role="status">{row.match_groups ?? 0} matched groups</span>
+      <Link to={`/bank-book?account_id=${row.account_id}&as_of=${row.as_of}`}>Find bank ledger lines</Link>
+    </div>}
     {notice && <p className="mb-4 text-sm" role="status">{notice}
       {destination?.temporary && <> <a className="text-teal-700 dark:text-teal-300" href={destination.url} target="_blank" rel="noopener noreferrer">{destination.label}</a></>}
       {destination && !destination.temporary && <> <Link className="text-teal-700 dark:text-teal-300" to={destination.path}>{destination.label}</Link></>}
@@ -210,7 +220,7 @@ export function InventoryDetail({ resource }) {
       result.retry()
     }} />}
     <dl className="erp-panel mb-6 grid gap-4 p-5 sm:grid-cols-2">
-      {[...new Set([...definition.columns, ...(sale ? ['due_date', 'subtotal', 'tax', 'profit', 'refunded'] : purchase ? ['discount', 'tax', 'reimbursed'] : []), ...(row.reason ? ['reason'] : []), ...(row.transaction ? ['transaction.reason', 'id'] : [])])].map((key) => <div key={key} className="min-w-0">
+      {[...new Set([...definition.columns, ...(sale ? ['due_date', 'subtotal', 'tax', 'profit', 'refunded', 'advance_applied'] : purchase ? ['discount', 'tax', 'reimbursed', 'advance_applied'] : []), ...(row.reason ? ['reason'] : []), ...(row.transaction ? ['transaction.reason', 'id'] : [])])].map((key) => <div key={key} className="min-w-0">
         <dt className="text-sm text-slate-500">{key === 'id' ? 'Movement ID' : columnLabel(key)}</dt>
         <dd className="mt-1 break-all text-sm font-medium">{display(row, key)}</dd>
       </div>)}
@@ -219,6 +229,9 @@ export function InventoryDetail({ resource }) {
       <Link className="text-teal-700 dark:text-teal-300" to={`/stock?batch_id=${row.id}`}>View batch stock</Link>
       <Link className="text-teal-700 dark:text-teal-300" to={`/stock-movements?batch_id=${row.id}`}>View batch movements</Link>
     </div>}
+    {resource.id === 'expenses' && row.supplier_invoice_id && can('purchases:read') &&
+      <Link className="mb-4 inline-block text-teal-700 dark:text-teal-300" to={`/supplier-invoices/${row.supplier_invoice_id}`}>View supplier payable</Link>}
+    {resource.id === 'expenses' && <ExpenseReceipts expenseId={row.id} />}
     {!!row.payments?.length && <section className="erp-panel mb-6 space-y-3 p-5">
       <h2 className="font-semibold">Posted payments</h2>
       <ul className="space-y-2 text-sm">{row.payments.map((payment) => <li key={payment.id} className="flex flex-wrap justify-between gap-2 border-t border-slate-500/25 pt-2">

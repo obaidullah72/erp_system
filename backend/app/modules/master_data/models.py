@@ -289,6 +289,9 @@ class OpeningBalanceDraft(Master, Base):
     account_id: Mapped[UUID | None] = mapped_column(index=True)
     offset_account_id: Mapped[UUID | None] = mapped_column(index=True)
     status: Mapped[str] = mapped_column(String(20), default="draft")
+    journal_id: Mapped[UUID | None]
+    sale_id: Mapped[UUID | None]
+    supplier_invoice_id: Mapped[UUID | None]
     __table_args__ = master_constraints(
         ref("party_id", "parties"),
         ref("account_id", "accounts"),
@@ -298,7 +301,16 @@ class OpeningBalanceDraft(Master, Base):
             ["party_roles.business_id", "party_roles.party_id", "party_roles.role"],
         ),
         UniqueConstraint("business_id", "party_id", "role", "reference"),
-        CheckConstraint("status='draft'", name="draft_only"),
+        ref("journal_id", "journal_entries"),
+        ref("sale_id", "sales_invoices"),
+        ref("supplier_invoice_id", "supplier_invoices"),
+        CheckConstraint(
+            "(status='draft' AND journal_id IS NULL AND sale_id IS NULL AND supplier_invoice_id IS NULL) OR "
+            "(status='posted' AND journal_id IS NOT NULL AND "
+            "((role='customer' AND sale_id IS NOT NULL AND supplier_invoice_id IS NULL) OR "
+            "(role IN ('supplier','vendor') AND supplier_invoice_id IS NOT NULL AND sale_id IS NULL)))",
+            name="posting_state",
+        ),
         CheckConstraint(
             "amount > 0 AND amount < 100000000000000 AND amount=round(amount,2)",
             name="opening_amount",

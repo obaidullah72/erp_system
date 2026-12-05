@@ -22,7 +22,7 @@ const salesForm = {
 
 export const salesDefinitions = {
   'sales-invoices': {
-    endpoint: '/sales/invoices', columns: ['reference', 'customer_name', 'accounting_date', 'status', ...amounts],
+    endpoint: '/sales/invoices', columns: ['reference', 'customer_name', 'accounting_date', 'price_type', 'status', ...amounts],
     filters: [field('q', 'Search by reference'), customer, product], form: salesForm, detail: true,
   },
   'sales-returns': {
@@ -85,7 +85,7 @@ export function salesActions(row, methods, can) {
   if (Number(row.outstanding) > 0 && (can('sales:post') || can('cash_bank:post'))) {
     actions.push(paymentAction(row, methods, 'sale'))
   }
-  if (can('returns_adjustments:post')) {
+  if (row.price_type !== 'opening' && can('returns_adjustments:post')) {
     const options = row.lines.flatMap((line) => line.allocations.map((entry) => ({
       value: entry.id, label: `${line.product_name} · ${entry.batch_code || 'Unbatched'} · ${entry.quantity} base units sold`,
     })))
@@ -100,7 +100,7 @@ export function salesActions(row, methods, can) {
         field('disposition', 'Disposition', 'select', ['resalable', 'damaged', 'quarantined'])],
     })
   }
-  if (!Number(row.paid) && !Number(row.credited) && can('sales:reverse')) {
+  if (row.price_type !== 'opening' && !Number(row.paid) && !Number(row.credited) && can('sales:reverse')) {
     actions.push({ action: 'Reverse sales invoice', path: path + '/reverse', fields: [reference, date, reason] })
   }
   return actions

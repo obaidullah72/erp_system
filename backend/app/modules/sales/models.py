@@ -31,7 +31,7 @@ class SalesInvoice(TenantEntity, Base):
     __tablename__ = "sales_invoices"
     reference: Mapped[str] = mapped_column(String(100))
     customer_id: Mapped[UUID | None]
-    warehouse_id: Mapped[UUID]
+    warehouse_id: Mapped[UUID | None]
     accounting_date: Mapped[date]
     due_date: Mapped[date]
     price_type: Mapped[str] = mapped_column(String(12))
@@ -54,6 +54,8 @@ class SalesInvoice(TenantEntity, Base):
         tenant_reference("receivable_account_id", "accounts"),
         tenant_reference("transaction_id", "inventory_transactions"),
         tenant_reference("journal_id", "journal_entries"),
+        CheckConstraint("(price_type = 'opening' AND warehouse_id IS NULL AND customer_id IS NOT NULL) OR "
+                        "(price_type IN ('retail','wholesale') AND warehouse_id IS NOT NULL)", name="source_location"),
         CheckConstraint("status IN ('draft','posted','reversed')", name="status"),
         CheckConstraint("subtotal >= 0 AND tax >= 0 AND total = subtotal + tax AND cost >= 0", name="amounts"),
         Index("ix_sales_invoice_customer", "business_id", "customer_id", "status"),

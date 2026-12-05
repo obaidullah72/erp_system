@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import InventoryForm from '../inventory/InventoryForm'
 import { api } from '../../lib/axios'
 import { useAuth } from '../../auth/useAuth'
 import { useResource } from '../../hooks/useResource'
@@ -87,6 +88,7 @@ export default function MasterDetailPage({ resource }) {
   const { can } = useAuth()
   const { notify } = useNotification()
   const [confirm, setConfirm] = useState(false)
+  const [postOpening, setPostOpening] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
   const definition = masterDefinitions[resource.id]
@@ -96,7 +98,9 @@ export default function MasterDetailPage({ resource }) {
   if (result.status === 'loading') return <StatePanel state="loading" />
   if (result.status === 'error') return <StatePanel state="error" onRetry={result.retry}>{result.error.userMessage}</StatePanel>
   const record = result.data
-  const canEdit = can(resource.updatePermission) && !record.archived
+  const opening = resource.id === 'opening-balances'
+  const canEdit = can(resource.updatePermission) && !record.archived && (!opening || record.status !== 'posted')
+  const canPost = opening && record.active && record.status === 'draft' && can('accounting:post') && can('accounting:approve')
   async function mutate(archive) {
     setPending(true); setError('')
     try {
@@ -107,7 +111,8 @@ export default function MasterDetailPage({ resource }) {
   }
   return <>
     <PageHeading eyebrow={definition.title} title={record.name || record.reference || definition.title} back={resource.path} description={`Version ${record.version}`}>
-      <Badge>{record.archived ? 'Archived' : record.active ? 'Active' : 'Inactive'}</Badge>
+      {canPost && <Button onClick={() => setPostOpening(!postOpening)}>Post opening balance</Button>}
+      <Badge>{opening && record.status === 'posted' ? 'Posted' : record.archived ? 'Archived' : record.active ? 'Active' : 'Inactive'}</Badge>
       {canEdit && <><Link className="rounded-lg bg-teal-700 px-4 py-2.5 text-sm text-white" to={`${resource.path}/${id}/edit`}>Edit record</Link><Button variant="secondary" disabled={pending} onClick={() => mutate(false)}>{record.active ? 'Deactivate' : 'Activate'}</Button><Button variant="secondary" disabled={pending} onClick={() => setConfirm(true)}>Archive record</Button></>}
     </PageHeading>
     {error && <p role="alert" className="mb-5 text-red-600">{error}</p>}
@@ -126,7 +131,17 @@ export default function MasterDetailPage({ resource }) {
       <Link to={`/supplier-invoices?supplier_id=${id}`}>View supplier invoices</Link>
     </div>}
     {definition.role && <PartySummary id={id} />}
-    {resource.id === 'opening-balances' && <p className="erp-panel mt-5 p-5">Status: pending draft. This amount is excluded from posted financial balances.</p>}
+    {opening && record.status === 'posted' && <p className="erp-panel mt-5 p-5">
+      Posted to the party ledger. {record.sale_id && can('sales:read') && <Link to={`/sales-invoices/${record.sale_id}`}>View receivable</Link>}
+      {record.supplier_invoice_id && can('purchases:read') && <Link to={`/supplier-invoices/${record.supplier_invoice_id}`}>View payable</Link>}
+    </p>}
+    {postOpening && canPost && <div className="mt-5"><InventoryForm form={{
+      action: 'Post opening balance', path: `/opening-balance-drafts/${record.id}/post`, fields: [],
+    }} onCancel={() => setPostOpening(false)} onSaved={() => {
+      setPostOpening(false)
+      result.retry()
+      notify('Opening balance posted.')
+    }} /></div>}
     <ConfirmDialog open={confirm} title="Archive record" onCancel={() => setConfirm(false)} onConfirm={() => mutate(true)} pending={pending} confirmLabel="Archive">This record will remain available in history. Referenced records may be protected from archival.</ConfirmDialog>
   </>
 }

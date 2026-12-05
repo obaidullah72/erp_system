@@ -7,6 +7,15 @@ x-api-environment: &api-environment
   JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in root .env}
   CORS_ORIGINS: '["http://localhost:5173","http://127.0.0.1:5173","http://localhost:8080"]'
 
+x-reminder-environment: &reminder-environment
+  PAYMENT_REMINDERS_ENABLED: ${PAYMENT_REMINDERS_ENABLED:-false}
+  REMINDER_SMTP_HOST: ${REMINDER_SMTP_HOST:-}
+  REMINDER_SMTP_PORT: ${REMINDER_SMTP_PORT:-587}
+  REMINDER_SMTP_TLS: ${REMINDER_SMTP_TLS:-starttls}
+  REMINDER_SMTP_USERNAME: ${REMINDER_SMTP_USERNAME:-}
+  REMINDER_SMTP_PASSWORD: ${REMINDER_SMTP_PASSWORD:-}
+  REMINDER_SENDER: ${REMINDER_SENDER:-}
+
 services:
   db:
     image: postgres:17-alpine
@@ -41,7 +50,8 @@ services:
   api:
     build: ./backend
     image: tradecore-api:phase1
-    environment: *api-environment
+    environment:
+      <<: [*api-environment, *reminder-environment]
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -74,7 +84,8 @@ services:
   worker:
     build: ./backend
     image: tradecore-api:phase1
-    environment: *api-environment
+    environment:
+      <<: [*api-environment, *reminder-environment]
     command: ["celery", "-A", "app.workers.celery_app:celery_app", "worker", "--loglevel=WARNING", "--concurrency=2"]
     depends_on:
       redis:

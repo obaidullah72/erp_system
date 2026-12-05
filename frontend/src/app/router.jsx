@@ -1,3 +1,6 @@
+import PaymentReminders from '../pages/accounting/PaymentReminders'
+import AccountingReport from '../pages/accounting/AccountingReport'
+import { accountingReports } from '../pages/accounting/reportDefinitions'
 import PosPage from '../pages/sales/PosPage'
 import MasterListPage from '../pages/master/MasterListPage'
 import MasterDetailPage from '../pages/master/MasterDetailPage'
@@ -21,7 +24,7 @@ import AdminEditorPage from '../pages/admin/AdminEditorPage'
 import SettingsPage from '../pages/admin/SettingsPage'
 import WorkspaceLoadingScreen from '../components/ui/WorkspaceLoadingScreen'
 import { resources, groups, groupSlug } from '../workspaces/catalog'
-const resourceRoutes=resources.flatMap((resource)=>resource.id==='pos'?[{path:resource.path,element:<PosPage/>}]:resource.id==='business-settings'?[{path:resource.path,element:<SettingsPage/>}]:resource.inventory?[
+const resourceRoutes=resources.flatMap((resource)=>accountingReports[resource.id]?[{path:resource.path,element:<AccountingReport key={resource.id} resource={resource}/>}]:resource.id==='pos'?[{path:resource.path,element:<PosPage/>}]:resource.id==='business-settings'?[{path:resource.path,element:<SettingsPage/>}]:resource.inventory?[
   {path:resource.path,element:<InventoryList key={resource.id} resource={resource}/>},
   ...(inventoryDefinitions[resource.id].detail?[{path:resource.path+'/:id',element:<InventoryDetail key={resource.id} resource={resource}/>}]:[]),
 ]:[
@@ -37,6 +40,7 @@ export const router=createBrowserRouter([
     ...resourceRoutes,
     {path:'/inventory-policy',element:<InventoryPolicy/>},
     {path:'/system',lazy:async()=>({Component:(await import('../pages/SystemStatusPage')).default})},
+    {path:'/payment-reminders',element:<PaymentReminders/>},
     {path:'/roadmap',element:<RoadmapPage/>},
     {path:'*',element:<NotFoundPage/>},
   ]}]},

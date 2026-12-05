@@ -62,6 +62,9 @@ def test_receive_and_invoice_without_duplicate_stock(logged_in, seeded):
     post(client, "/purchases/invoices/" + duplicate["id"] + "/post", None, expected=422)
     assert Decimal(get(client, "/inventory/balances")["items"][0]["on_hand"]) == 4
     assert get(client, "/inventory/reconciliation")["journal_differences"] == 0
+    control = get(client, "/accounting/statements/balance-sheet")["control_reconciliation"]
+    assert {row["control"] for row in control} == {"inventory", "receipt_clearing", "payables"}
+    assert all(Decimal(row["difference"]) == 0 for row in control)
     history = get(client, f"/suppliers/{supplier_id}/transactions")
     assert history["receipts"]["items"][0]["id"] == received["id"]
     assert any(row["id"] == billed["id"] and row["posted"] for row in history["invoices"]["items"])

@@ -242,6 +242,8 @@ class PurchaseService:
         return invoice
 
     def return_invoice(self, invoice, payload):
+        if invoice.source_kind != "purchase":
+            invalid("This payable has no goods receipt to return")
         inv = self.inventory
         settlement = SalesService(inv)
         if not invoice.posted or not invoice.accounting_date <= payload.accounting_date <= inv.today:

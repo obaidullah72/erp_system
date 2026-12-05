@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from app.db.model_registry import (Account, BusinessSettings, IdempotencyRecord, JournalEntry,
                                    JournalEntryLine, User)
 from app.modules.accounting.schemas import PostingEvent
-from app.modules.accounting.periods import OpenPeriodPolicy
+from app.modules.accounting.periods import FiscalPeriodPolicy
 from app.modules.audit_logs.service import audit
 from app.shared.errors import BusinessError
 from app.auth.repository import permissions_for
@@ -55,7 +55,9 @@ def post_event(db, event: PostingEvent, mappings: dict[str, UUID], idempotency_k
                             Account.business_id == event.business_id, Account.active.is_(True)).with_for_update()))
             if len(accounts) != len(set(mappings.values())):
                 raise BusinessError('invalid_mapping', 'Mappings require active same-business accounts', 422)
-            (period_policy or OpenPeriodPolicy()).assert_open(db, event.business_id, event.accounting_date)
+            FiscalPeriodPolicy().assert_open(db, event.business_id, event.accounting_date)
+            if period_policy is not None:
+                period_policy.assert_open(db, event.business_id, event.accounting_date)
             entry = JournalEntry(business_id=event.business_id, actor_id=event.actor_id, source_type=event.source_type,
                                  source_id=event.source_id, event=event.event, accounting_date=event.accounting_date, currency=event.currency)
             db.add(entry)
