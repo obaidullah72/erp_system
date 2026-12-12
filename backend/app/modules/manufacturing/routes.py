@@ -139,15 +139,24 @@ def order_data(inv, row, *, detail=False):
     version = inv.record(m.BomVersion, row.bom_version_id)
     data["recipe"] = f"{inv.record(m.BillOfMaterials, version.bom_id).code} · v{version.version}"
     if detail:
+        outputs = list(inv.db.scalars(
+            scoped(inv, m.ProductionOutput).where(m.ProductionOutput.order_id == row.id)
+            .order_by(m.ProductionOutput.created_at, m.ProductionOutput.id),
+        ))
         data.update({
             "lines": [named(inv, wire(item)) for item in availability(inv, row)],
             "quality_history": [view(check) for check in inv.db.scalars(
                 scoped(inv, m.QualityCheck).join(m.ProductionOutput, m.ProductionOutput.id == m.QualityCheck.output_id)
                 .where(m.ProductionOutput.order_id == row.id).order_by(m.QualityCheck.created_at.desc(), m.QualityCheck.id),
             )],
-            "outputs": [output_data(inv, output) for output in inv.db.scalars(
-                scoped(inv, m.ProductionOutput).where(m.ProductionOutput.order_id == row.id).order_by(m.ProductionOutput.created_at),
-            )],
+            "outputs": [output_data(inv, output) for output in outputs],
+            "output_quantities": wire({
+                "planned_quantity": row.quantity,
+                "remaining_planned_quantity": row.quantity - sum(output.quantity for output in outputs),
+                "accepted_quantity": sum(output.quantity for output in outputs if output.finalized_on and output.disposition == "pass"),
+                "rejected_quantity": sum(output.quantity for output in outputs if output.finalized_on and output.disposition != "pass"),
+                "pending_quantity": sum(output.quantity for output in outputs if not output.finalized_on),
+            }),
         })
         if row.status != "draft":
             data["costs"] = wire(amounts(inv, row))
@@ -252,10 +261,16 @@ def daily(inv: Inventory, day: date | None = None):
         "outputs": [output_data(inv, row) for row in inv.db.scalars(scoped(inv, m.ProductionOutput).where(
             m.ProductionOutput.produced_on == date_value,
         ).order_by(m.ProductionOutput.created_at))],
-        "consumption": [view(row) for row in inv.db.scalars(scoped(inv, m.MaterialConsumption).where(
+        "consumption": [consumption_data(inv, row) for row in inv.db.scalars(scoped(inv, m.MaterialConsumption).where(
             m.MaterialConsumption.accounting_date == date_value,
         ).order_by(m.MaterialConsumption.created_at))],
     }
+
+
+def consumption_data(inv, row):
+    material = inv.record(m.OrderMaterial, row.material_id)
+    order = inv.record(m.ManufacturingOrder, row.order_id)
+    return named(inv, {**view(row), "product_id": material.product_id, "order_reference": order.reference})
 
 
 @router.get("/calendar", dependencies=[Planning])
@@ -270,7 +285,8 @@ def calendar(inv: Inventory, starts_on: date | None = None, ends_on: date | None
     generated = {(row.schedule_id, row.occurrence_date) for row in rows}
     pending = [{"schedule_id": schedule.id, "name": schedule.name, "day": day}
                for schedule in inv.db.scalars(scoped(inv, m.ProductionSchedule).where(m.ProductionSchedule.enabled.is_(True)))
-               for day in occurrences(schedule, start, end) if (schedule.id, day) not in generated]
+               for day in occurrences(schedule, start, end)
+               if (not schedule.generated_through or day > schedule.generated_through) and (schedule.id, day) not in generated]
     return {"starts_on": start, "ends_on": end, "orders": [order_data(inv, row) for row in rows],
             "pending": sorted(pending, key=lambda row: row["day"])}
 
@@ -283,7 +299,7 @@ def activity(kind: Literal["consumption", "wastage", "outputs", "rejected", "rew
         if kind == "wastage":
             query = query.where(m.MaterialConsumption.use != "production")
         return paginate(inv, query.order_by(m.MaterialConsumption.created_at.desc(), m.MaterialConsumption.id), filters,
-                        lambda row: view(row[0]))
+                        lambda row: consumption_data(inv, row[0]))
     if kind == "quality":
         return paginate(inv, scoped(inv, m.QualityCheck).order_by(m.QualityCheck.created_at.desc(), m.QualityCheck.id),
                         filters, lambda row: view(row[0]))

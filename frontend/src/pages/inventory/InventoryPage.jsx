@@ -279,11 +279,19 @@ export function InventoryDetail({ resource }) {
         </li>)}</ul>
       </div>)}
     </section>}
-    {!!row.outputs?.length && <section className="erp-panel mb-6 space-y-4 p-5">
+    {row.output_quantities && <section className="erp-panel mb-6 space-y-4 p-5">
       <h2 className="font-semibold">Output batches</h2>
+      <dl className="grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
+        {Object.entries(row.output_quantities).map(([name, value]) => <div key={name}>
+          <dt className="text-sm text-slate-500">{columnLabel(name)}</dt>
+          <dd className="font-medium tabular-nums">{value} base units</dd>
+        </div>)}
+      </dl>
+      {row.outputs.length === 0 && <p className="text-sm">No output recorded.</p>}
       <ul className="space-y-3">{row.outputs.map((output) => <li key={output.id} className="border-t border-slate-500/25 pt-3">
         <Link className="font-semibold text-teal-700 dark:text-teal-300" to={`/batch-traceability?batch_id=${output.batch_id}`}>{output.batch_code}</Link>
-        <p className="text-sm">{output.quantity} base units · {output.disposition ? label(output.disposition) : 'Awaiting inspection'}
+        <p className="text-sm">{output.produced_on} · {output.quantity} base units · {output.disposition ? label(output.disposition) : 'Awaiting inspection'}
+          {' · '}{label(output.batch_status)}
           {output.expiry_date && ` · Expires ${output.expiry_date}`}</p>
       </li>)}</ul>
     </section>}

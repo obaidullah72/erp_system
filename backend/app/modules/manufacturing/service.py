@@ -170,6 +170,7 @@ def availability(inv, order):
     by_product = {line.product_id: consumed.get(line.id, ZERO) for line in order.materials}
     return [{"product_id": product_id, "unit_id": unit_id, "planned_quantity": quantity, "reserved_quantity": held,
              "consumed_quantity": by_product.get(product_id, ZERO),
+             "remaining_planned_quantity": max(ZERO, quantity - by_product.get(product_id, ZERO)),
              "available_quantity": inv.available(product_id, order.warehouse_id)}
             for product_id, unit_id, quantity, held in materials]
 

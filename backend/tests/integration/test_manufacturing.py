@@ -77,6 +77,10 @@ def test_production_reserves_snapshots_consumes_costs_and_traces_sales(logged_in
                                          "product_id": raw, "unit_id": unit, "quantity": "10", "batch_id": batch["id"]})
     assert Decimal(material["cost"]) == 30
     assert Decimal(get(c, "/inventory/balances", product_id=raw)["items"][0]["on_hand"]) == 10
+    assert Decimal(get(c, path)["lines"][0]["remaining_planned_quantity"]) == 0
+    issue = next(item for item in get(c, "/manufacturing/daily-summary", day=DAY)["consumption"] if item["id"] == material["id"])
+    assert issue["product_id"] == raw
+    assert issue["order_reference"] == "MFG-ORDER"
     cash = account(c, "MFG-CASH", "asset", liquid_kind="cash")
     expense_account = account(c, "MFG-WAGES", "expense")
     expense = post(c, "/expenses", {"reference": "MFG-WAGES", "memo": "Source cost", "accounting_date": DAY,
@@ -102,10 +106,17 @@ def test_production_reserves_snapshots_consumes_costs_and_traces_sales(logged_in
     assert get(c, f"/batches/{first['batch_id']}")["status"] == "quarantined"
     assert get(c, "/inventory/balances", product_id=product)["total"] == 0
     assert Decimal(get(c, path + "/costs")["remaining_wip"]) == 45
-    first_completion = post(c, path + "/complete", {"output_id": first["id"], "accounting_date": DAY}, key="first", expected=200)
+    first_payload = {"output_id": first["id"], "accounting_date": DAY}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first_results = list(pool.map(lambda key: post(c, path + "/complete", first_payload, key=key, expected=200),
+                                      ["first", "first-retry"]))
+    first_completion = first_results[0]
     assert Decimal(first_completion["costs"]["finished_cost"]) == 18
     assert Decimal(first_completion["costs"]["remaining_wip"]) == 27
     assert first_completion["status"] == "released"
+    assert all(Decimal(result["output_quantities"]["accepted_quantity"]) == 4 for result in first_results)
+    assert Decimal(first_completion["output_quantities"]["pending_quantity"]) == 6
+    assert Decimal(get(c, "/inventory/balances", product_id=product)["items"][0]["on_hand"]) == 4
 
     inspect(c, path, rejected, "reject")
     payload = {"output_id": rejected["id"], "accounting_date": DAY}
@@ -114,6 +125,7 @@ def test_production_reserves_snapshots_consumes_costs_and_traces_sales(logged_in
     assert all(result["status"] == "completed" for result in results)
     assert Decimal(results[0]["costs"]["remaining_wip"]) == 0
     assert Decimal(results[0]["costs"]["rejected_output_cost"]) == 27
+    assert Decimal(results[0]["output_quantities"]["rejected_quantity"]) == 6
     assert get(c, f"/batches/{rejected['batch_id']}")["status"] == "rejected"
     assert get(c, "/inventory/balances", product_id=product)["total"] == 1
 
@@ -152,3 +164,29 @@ def test_weekday_and_exception_generation_is_idempotent(logged_in):
     assert [item["planned_date"] for item in get(c, "/manufacturing/orders")["items"]] == [
         "2026-01-16", "2026-01-10", "2026-01-02",
     ]
+    assert not get(c, "/manufacturing/calendar", starts_on="2026-01-01", ends_on="2026-01-16")["pending"]
+
+
+def test_normal_waste_is_absorbed_and_abnormal_loss_is_expensed(logged_in):
+    c = logged_in
+    raw, product, unit, warehouse, _, version = configure(c)
+    batch, _ = receive_raw(c, raw, unit, warehouse)
+    path = create_order(c, version, warehouse, quantity="2")
+    post(c, path + "/release", None, expected=200)
+    post(c, path + "/reserve-material", {
+        "product_id": raw, "batch_id": batch["id"], "quantity": "4", "reason": "Approve additional material for waste",
+    }, expected=200)
+    for use, quantity in [("production", "2"), ("normal_waste", "1"), ("abnormal_loss", "1")]:
+        post(c, path + "/consume", {
+            "reference": use, "reason": "Record actual material usage", "accounting_date": DAY, "product_id": raw,
+            "unit_id": unit, "quantity": quantity, "batch_id": batch["id"], "use": use,
+        })
+    output = post(c, path + "/record-output", {"reference": "OUT", "code": "FINISHED", "produced_on": DAY, "quantity": "2"})
+    inspect(c, path, output, "pass")
+    result = post(c, path + "/complete", {"output_id": output["id"], "accounting_date": DAY}, expected=200)
+    assert result["status"] == "completed"
+    assert Decimal(result["costs"]["finished_cost"]) == 9
+    assert Decimal(result["costs"]["abnormal_material_cost"]) == 3
+    assert Decimal(result["costs"]["remaining_wip"]) == 0
+    assert Decimal(get(c, "/inventory/balances", product_id=product)["items"][0]["value"]) == 9
+    assert Decimal(get(c, "/inventory/balances", product_id=raw)["items"][0]["value"]) == 48

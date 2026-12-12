@@ -32,13 +32,14 @@ export const manufacturingPolicyForm = {
   fields: [
     field('wip_account_id', 'Work-in-progress asset account', 'reference', '/accounting/accounts'),
     field('loss_account_id', 'Production loss account', 'reference', '/accounting/accounts'),
+    field('scrap_account_id', 'Scrap expense account', 'reference', '/accounting/accounts', true),
   ],
 }
 
 const orderColumns = ['reference', 'product_id', 'recipe', 'warehouse_id', 'planned_date', 'quantity', 'status']
 const outputColumns = ['batch_code', 'order_reference', 'product_id', 'produced_on', 'expiry_date', 'quantity', 'disposition', 'batch_status', 'cost']
 const costColumns = ['reference', 'order_id', 'source_line_id', 'accounting_date', 'amount', 'journal_id']
-const consumeColumns = ['reference', 'order_id', 'product_id', 'accounting_date', 'quantity', 'use', 'cost']
+const consumeColumns = ['reference', 'order_reference', 'product_id', 'accounting_date', 'quantity', 'use', 'cost']
 
 export const manufacturingDefinitions = {
   boms: {

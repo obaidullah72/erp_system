@@ -37,7 +37,14 @@ export default function ManufacturingOverview({ daily = false }) {
             <WorkOrders orders={result.data.orders} />
           </section>
           {daily ? <section className="erp-panel space-y-3 p-5"><h2 className="font-semibold">Recorded activity</h2>
-            <p className="text-sm">{result.data.consumption.length} material issues · {result.data.outputs.length} output batches</p>
+            <h3 className="text-sm font-medium">Material issues</h3>
+            {!result.data.consumption.length && <p className="text-sm">No material issued on this date.</p>}
+            <ul className="space-y-2">{result.data.consumption.map((issue) => <li key={issue.id} className="text-sm">
+              <Link className="text-teal-700 dark:text-teal-300" to={`/work-orders/${issue.order_id}`}>{issue.order_reference}</Link>
+              {' · '}{issue.product_name} · {issue.quantity} base units · {label(issue.use)}
+            </li>)}</ul>
+            <h3 className="text-sm font-medium">Output batches</h3>
+            {!result.data.outputs.length && <p className="text-sm">No output recorded on this date.</p>}
             <ul className="space-y-2">{result.data.outputs.map((output) => <li key={output.id} className="text-sm">
               <Link className="text-teal-700 dark:text-teal-300" to={`/batch-traceability?batch_id=${output.batch_id}`}>{output.batch_code}</Link>
               {' · '}{output.quantity} base units · {output.disposition ? label(output.disposition) : 'Awaiting inspection'}
@@ -77,7 +84,14 @@ export function BatchTraceability() {
                 {data.batch.expiry_date && ` · Expires ${data.batch.expiry_date}`}
                 {data.production && <> · <Link className="text-teal-700 dark:text-teal-300" to={`/work-orders/${data.production.order_id}`}>View production order</Link></>}
               </p>
-              <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{metrics.map((key) => <div key={key}>
+              <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                {data.production && <>
+                  <div><dt className="text-sm text-slate-500">Produced quantity</dt><dd className="font-medium tabular-nums">{data.production.quantity}</dd></div>
+                  <div><dt className="text-sm text-slate-500">Production cost</dt><dd className="font-medium tabular-nums">
+                    {data.production.finalized_on ? data.production.cost : 'Pending finalization'}
+                  </dd></div>
+                </>}
+                {metrics.map((key) => <div key={key}>
                 <dt className="text-sm text-slate-500">{label(key)}</dt><dd className="font-medium tabular-nums">{data[key]}</dd>
               </div>)}</dl>
             </section>
