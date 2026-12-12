@@ -82,7 +82,7 @@ test('one party supports customer and supplier profiles with unposted opening dr
   await page.getByLabel('Opening amount *',{exact:true}).fill('150.00')
   await page.getByLabel('Currency *',{exact:true}).fill('PKR')
   await save(page,'/opening-balances')
-  await expect(page.getByText('Status: pending draft.',{exact:false})).toBeVisible()
+  await expect(page.getByRole('button',{name:'Post opening balance',exact:true})).toBeVisible()
   await page.goto('/customers/'+party)
   await expect(page.getByText('Pending opening drafts: 150.000000 PKR')).toBeVisible()
 })

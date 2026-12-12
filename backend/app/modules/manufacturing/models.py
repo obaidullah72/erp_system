@@ -166,7 +166,7 @@ class MaterialConsumption(TenantEntity, Base):
     accounting_date: Mapped[date]
     quantity: Mapped[Decimal] = mapped_column(QUANTITY)
     cost: Mapped[Decimal] = mapped_column(VALUE)
-    use: Mapped[str] = mapped_column(String(12))
+    use: Mapped[str] = mapped_column(String(16))
     __table_args__ = (
         UniqueConstraint("business_id", "id"),
         UniqueConstraint("business_id", "order_id", "reference"),

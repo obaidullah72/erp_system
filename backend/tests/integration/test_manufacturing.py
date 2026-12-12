@@ -152,18 +152,22 @@ def test_production_reserves_snapshots_consumes_costs_and_traces_sales(logged_in
 def test_weekday_and_exception_generation_is_idempotent(logged_in):
     c = logged_in
     _, _, _, warehouse, _, version = configure(c)
-    row = post(c, "/manufacturing/schedules", {
+    schedule = {
         "code": "FRIDAY", "name": "Friday runs", "bom_version_id": version["id"], "warehouse_id": warehouse,
         "quantity": "10", "timezone": "Asia/Karachi", "starts_on": "2026-01-01", "ends_on": "2026-01-16",
         "weekdays": [4], "exceptions": [{"day": "2026-01-09", "action": "skip"}, {"day": "2026-01-10", "action": "run"}],
-    })
+    }
+    row = post(c, "/manufacturing/schedules", schedule)
     payload = {"through": "2026-01-16"}
     path = f"/manufacturing/schedules/{row['id']}/generate"
-    post(c, path, payload, key="schedule-1", expected=200)
-    post(c, path, payload, key="schedule-2", expected=200)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(lambda key: post(c, path, payload, key=key, expected=200), ["schedule-1", "schedule-2"]))
     assert [item["planned_date"] for item in get(c, "/manufacturing/orders")["items"]] == [
         "2026-01-16", "2026-01-10", "2026-01-02",
     ]
+    schedule["exceptions"].append({"day": "2026-01-03", "action": "run"})
+    response = c.patch(f"{API}/manufacturing/schedules/{row['id']}", json=schedule, headers={"Idempotency-Key": "edit-schedule"})
+    assert response.status_code == 200, response.text
     assert not get(c, "/manufacturing/calendar", starts_on="2026-01-01", ends_on="2026-01-16")["pending"]
 
 
